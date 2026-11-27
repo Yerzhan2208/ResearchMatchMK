@@ -112,7 +112,7 @@ public class WebController {
             feedError = "No demo student is available.";
         } else {
             try {
-                List<MatchResult> ranked = facade.recommend(student.getId(), strategy);
+                List<MatchResult> ranked = facade.recommendIncludingIneligible(student.getId(), strategy);
                 for (MatchResult match : ranked) {
                     Opportunity opportunity = safeOpportunity(match.getOpportunityId());
                     if (opportunity != null) {

@@ -240,6 +240,18 @@ public class ResearchMatchFacade {
         return ranked == null ? List.of() : ranked;
     }
 
+    /**
+     * Discovery feed for a student: every opportunity the strategy considers, with ineligible ones marked
+     * and carrying their reason rather than being dropped.
+     *
+     * <p>Delegates to {@link MatchingEngine#rankOpportunitiesIncludingIneligible(Long, String)}. Fed by
+     * {@code WebController#discover}; {@link #recommend} stays the applicable-only view for the API.
+     */
+    public List<MatchResult> recommendIncludingIneligible(Long studentId, String strategyName) {
+        List<MatchResult> ranked = matchingEngine.rankOpportunitiesIncludingIneligible(studentId, strategyName);
+        return ranked == null ? List.of() : ranked;
+    }
+
     // ---------------------------------------------------------------- applications
 
     /**

@@ -114,13 +114,39 @@ class WebControllerTest {
     // ---------------------------------------------------------------- discover
 
     @Test
+    void discoverShowsIneligibleOpportunityWithItsReason() throws Exception {
+        // Regression: an ineligible opportunity used to vanish from the feed entirely, so publishing one
+        // looked like a silent failure. It must appear, marked ineligible, with the reason.
+        when(session.currentStudent()).thenReturn(student());
+        MatchResult rejected = new MatchResult(2L, 7L, 9L);
+        rejected.setEligible(false);
+        rejected.setTotalScore(0.0);
+        rejected.setExplanationSummary("Student has none of the required skills: [rust]");
+        when(facade.recommendIncludingIneligible(7L, null)).thenReturn(List.of(rejected));
+        Opportunity opp = new Opportunity(9L, 3L, "Rust systems research", "d");
+        when(facade.getOpportunity(9L)).thenReturn(opp);
+        when(facade.applicationsForStudent(7L)).thenReturn(List.of());
+
+        MvcResult result = mvc.perform(get("/discover"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        @SuppressWarnings("unchecked")
+        List<OpportunityMatchView> feed =
+                (List<OpportunityMatchView>) result.getModelAndView().getModel().get("feed");
+        assertThat(feed).hasSize(1);
+        assertThat(feed.get(0).match().isEligible()).isFalse();
+        assertThat(feed.get(0).match().getExplanationSummary()).contains("rust");
+    }
+
+    @Test
     void discoverRendersFeedWithRankedResults() throws Exception {
         when(session.currentStudent()).thenReturn(student());
         when(session.currentFaculty()).thenReturn(faculty());
         MatchResult match = new MatchResult(1L, 7L, 10L);
         match.setTotalScore(0.8);
         match.setEligible(true);
-        when(facade.recommend(7L, "balanced")).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(7L, "balanced")).thenReturn(List.of(match));
         Opportunity op = new Opportunity(10L, 3L, "NLP", "desc");
         when(facade.getOpportunity(10L)).thenReturn(op);
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
@@ -136,7 +162,7 @@ class WebControllerTest {
     @Test
     void discoverFallsBackToBalancedForUnknownStrategy() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(7L, "balanced")).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(7L, "balanced")).thenReturn(List.of());
 
         mvc.perform(get("/discover").param("strategy", "nonsense"))
                 .andExpect(status().isOk())
@@ -147,7 +173,7 @@ class WebControllerTest {
     void discoverUsesRequestedStrategyAndSkipsMissingOpportunity() throws Exception {
         when(session.currentStudent()).thenReturn(student());
         MatchResult match = new MatchResult(1L, 7L, 99L);
-        when(facade.recommend(7L, "skill-strict")).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(7L, "skill-strict")).thenReturn(List.of(match));
         when(facade.getOpportunity(99L)).thenThrow(new ResourceNotFoundException("gone"));
 
         mvc.perform(get("/discover").param("strategy", "skill-strict"))
@@ -159,7 +185,7 @@ class WebControllerTest {
     @Test
     void discoverShowsErrorWhenMatchingEngineUnavailable() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(anyLong(), any())).thenThrow(new UnsupportedOperationException("TODO (Member 2)"));
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenThrow(new UnsupportedOperationException("TODO (Member 2)"));
 
         mvc.perform(get("/discover"))
                 .andExpect(status().isOk())
@@ -178,7 +204,7 @@ class WebControllerTest {
     void discoverSkipsMatchWithNullOpportunityId() throws Exception {
         when(session.currentStudent()).thenReturn(student());
         MatchResult match = new MatchResult(1L, 7L, null);
-        when(facade.recommend(7L, "balanced")).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(7L, "balanced")).thenReturn(List.of(match));
 
         mvc.perform(get("/discover"))
                 .andExpect(status().isOk())

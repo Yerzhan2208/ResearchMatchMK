@@ -72,7 +72,7 @@ class WebControllerBranchCoverageTest {
     void discover_researchMatchExceptionBecomesFeedError() throws Exception {
         when(session.currentStudent()).thenReturn(student());
         when(session.currentFaculty()).thenReturn(faculty());
-        when(facade.recommend(eq(7L), any())).thenThrow(new InvalidRequestException("boom"));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenThrow(new InvalidRequestException("boom"));
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
         mvc.perform(get("/discover"))
@@ -84,7 +84,7 @@ class WebControllerBranchCoverageTest {
     void discover_unsupportedOperationBecomesFeedError() throws Exception {
         when(session.currentStudent()).thenReturn(student());
         when(session.currentFaculty()).thenReturn(faculty());
-        when(facade.recommend(eq(7L), any())).thenThrow(new UnsupportedOperationException("todo"));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenThrow(new UnsupportedOperationException("todo"));
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
         mvc.perform(get("/discover"))
@@ -98,7 +98,7 @@ class WebControllerBranchCoverageTest {
         when(session.currentFaculty()).thenReturn(faculty());
         MatchResult match = new MatchResult(1L, 7L, 10L);
         match.setOpportunityId(10L);
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of(match));
         when(facade.getOpportunity(10L)).thenReturn(new Opportunity(10L, 3L, "NLP", "d"));
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
@@ -113,7 +113,7 @@ class WebControllerBranchCoverageTest {
         when(session.currentFaculty()).thenReturn(faculty());
         MatchResult match = new MatchResult(1L, 7L, 10L);
         match.setOpportunityId(10L);
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of(match));
         when(facade.getOpportunity(10L)).thenThrow(new ResourceNotFoundException("gone"));
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
@@ -128,7 +128,7 @@ class WebControllerBranchCoverageTest {
         when(session.currentFaculty()).thenReturn(faculty());
         MatchResult match = new MatchResult(1L, 7L, 10L);
         match.setOpportunityId(null); // safeOpportunity(null) -> null -> skipped
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of(match));
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
         mvc.perform(get("/discover"))

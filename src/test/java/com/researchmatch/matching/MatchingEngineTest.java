@@ -309,4 +309,76 @@ class MatchingEngineTest {
 
         assertThat(ranked).hasSize(2);
     }
+
+    // ---------------------------------------------------------------- including ineligible
+
+    @Test
+    void rankIncludingIneligibleKeepsTheRowAndItsReason() {
+        // The bug this guards: a professor publishes a job, the student sees nothing, and neither side can
+        // tell a filtering rule from a broken save. The row must survive with its reason attached.
+        when(students.findById(1L)).thenReturn(Optional.of(eligibleStudent()));
+        Opportunity needsRust = openOpportunity();
+        needsRust.setId(3L);
+        needsRust.setTitle("Rust systems research");
+        needsRust.setBeginnerFriendly(false);
+        needsRust.setRequiredSkills(Set.of("rust"));
+        when(opportunities.findAll()).thenReturn(List.of(openOpportunity(), needsRust));
+
+        List<MatchResult> all = engine.rankOpportunitiesIncludingIneligible(1L, "balanced");
+
+        assertThat(all).hasSize(2);
+        assertThat(all.get(0).isEligible()).isTrue();
+        MatchResult rejected = all.get(1);
+        assertThat(rejected.isEligible()).isFalse();
+        assertThat(rejected.getOpportunityId()).isEqualTo(3L);
+        assertThat(rejected.getExplanationSummary()).contains("rust");
+    }
+
+    @Test
+    void rankIncludingIneligibleStillExcludesNothingAndIsNotCapped() {
+        // Eligibility filtering (the old behaviour) hid these rows; this variant must not.
+        when(students.findById(1L)).thenReturn(Optional.of(eligibleStudent()));
+        Opportunity ineligible = openOpportunity();
+        ineligible.setBeginnerFriendly(false);
+        ineligible.setRequiredSkills(Set.of("cobol"));
+        when(opportunities.findAll()).thenReturn(List.of(ineligible));
+
+        List<MatchResult> all = engine.rankOpportunitiesIncludingIneligible(1L, "balanced");
+
+        assertThat(all).hasSize(1);
+        assertThat(all.get(0).isEligible()).isFalse();
+        // The applicable-only view still hides it, so both behaviours remain available.
+        assertThat(engine.rankOpportunities(1L, "balanced")).isEmpty();
+    }
+
+    @Test
+    void rankIncludingIneligibleRejectsNullIdAndMissingStudent() {
+        assertThatThrownBy(() -> engine.rankOpportunitiesIncludingIneligible(null, "balanced"))
+                .isInstanceOf(InvalidRequestException.class);
+        when(students.findById(1L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> engine.rankOpportunitiesIncludingIneligible(1L, "balanced"))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void rankIncludingIneligibleHandlesNullCandidateList() {
+        when(students.findById(1L)).thenReturn(Optional.of(eligibleStudent()));
+        when(opportunities.findAll()).thenReturn(null);
+
+        assertThat(engine.rankOpportunitiesIncludingIneligible(1L, "balanced")).isEmpty();
+    }
+
+    @Test
+    void rankIncludingIneligibleUsesBeginnerQueryForBeginnerStrategy() {
+        // The beginner-friendly strategy narrows the candidate set; the including-ineligible variant must
+        // honour the same narrowing rather than silently widening what the student can see.
+        when(students.findById(1L)).thenReturn(Optional.of(eligibleStudent()));
+        when(opportunities.findByBeginnerFriendlyTrue()).thenReturn(List.of(openOpportunity()));
+        MatchingEngine withBeginner = new MatchingEngine(students, opportunities,
+                SystemConfigManager.getInstance(),
+                List.of(new BalancedMatchStrategy(), new BeginnerFriendlyStrategy()));
+
+        assertThat(withBeginner.rankOpportunitiesIncludingIneligible(1L, BeginnerFriendlyStrategy.NAME))
+                .hasSize(1);
+    }
 }
