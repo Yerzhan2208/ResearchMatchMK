@@ -76,6 +76,7 @@ public class ApiController {
         body.put("studentId", student == null ? null : student.getId());
         FacultyProfile faculty = session.currentFaculty();
         body.put("facultyId", faculty == null ? null : faculty.getId());
+        body.put("facultyName", faculty == null ? null : faculty.getName());
         return body;
     }
 

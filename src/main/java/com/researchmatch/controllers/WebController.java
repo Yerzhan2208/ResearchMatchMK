@@ -1,5 +1,6 @@
 package com.researchmatch.controllers;
 
+import com.researchmatch.config.DuplicateEntityException;
 import com.researchmatch.config.ResearchMatchException;
 import com.researchmatch.config.ResourceNotFoundException;
 import com.researchmatch.factory.OpportunityBuilder;
@@ -14,6 +15,7 @@ import com.researchmatch.models.SkillEvidence;
 import com.researchmatch.models.StudentProfile;
 import com.researchmatch.repository.ApplicationRepository;
 import com.researchmatch.repository.StudentRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -67,6 +69,8 @@ public class WebController {
         model.addAttribute("isStudentView", session.isStudentView());
         FacultyProfile faculty = session.currentFaculty();
         model.addAttribute("currentFaculty", faculty);
+        // Lets the demo switcher offer every seeded professor, not just the default one (issue #45).
+        model.addAttribute("faculties", session.availableFaculties());
         StudentProfile student = session.currentStudent();
         model.addAttribute("currentStudent", student);
     }
@@ -95,6 +99,26 @@ public class WebController {
         redirect.addFlashAttribute("infoMessage",
                 "Switched to the " + (target == DemoRoleSession.Role.STUDENT ? "student" : "professor") + " view.");
         return target == DemoRoleSession.Role.STUDENT ? "redirect:/discover" : "redirect:/professor";
+    }
+
+    /**
+     * Picks which seeded professor the professor view represents (issue #45).
+     *
+     * <p>Selecting a professor also switches to the professor view, since a faculty choice is meaningless in the
+     * student view.
+     */
+    @PostMapping("/switch-faculty")
+    public String switchFaculty(@RequestParam(value = "facultyId", required = false) Long facultyId,
+                                RedirectAttributes redirect) {
+        try {
+            session.selectFaculty(facultyId);
+        } catch (ResearchMatchException e) {
+            redirect.addFlashAttribute("errorMessage", e.getMessage());
+            return "redirect:/";
+        }
+        session.setRole(DemoRoleSession.Role.PROFESSOR);
+        redirect.addFlashAttribute("infoMessage", "Switched professor view.");
+        return "redirect:/professor";
     }
 
     // ---------------------------------------------------------------- student: discovery feed
@@ -199,19 +223,34 @@ public class WebController {
             redirect.addFlashAttribute("errorMessage", "No demo student is available to edit.");
             return "redirect:/profile";
         }
+        // Validate before touching the entity: a rejected save must leave everything else in the form alone.
+        if (email != null && !ProfileValidation.isValidEmail(email)) {
+            redirect.addFlashAttribute("errorMessage", "That e-mail address is not valid: " + email.trim());
+            return "redirect:/profile";
+        }
+        boolean yearSubmitted = submittedFields.containsKey("academicYear")
+                && !ProfileValidation.isBlankSubmission(submittedFields, "academicYear");
+        boolean hoursSubmitted = submittedFields.containsKey("hoursPerWeek")
+                && !ProfileValidation.isBlankSubmission(submittedFields, "hoursPerWeek");
         try {
             facade.updateStudentProfile(existing.getId(), profile -> {
                 if (name != null) profile.setName(name);
                 if (email != null) profile.setEmail(email);
                 if (major != null) profile.setMajor(major);
-                if (submittedFields.containsKey("academicYear")) profile.setAcademicYear(academicYear);
-                if (submittedFields.containsKey("hoursPerWeek")) profile.setHoursPerWeek(hoursPerWeek);
+                // A blank box means "unchanged", not "clear this" (issue #48).
+                if (yearSubmitted) profile.setAcademicYear(academicYear);
+                if (hoursSubmitted) profile.setHoursPerWeek(hoursPerWeek);
                 if (githubUsername != null) profile.setGithubUsername(githubUsername);
                 if (interests != null) profile.setInterests(splitCsvSet(interests));
                 if (claimedSkills != null) profile.setClaimedSkills(splitCsvSet(claimedSkills));
                 if (searchableByFaculty != null) profile.setSearchableByFaculty(searchableByFaculty);
             });
             redirect.addFlashAttribute("successMessage", "Profile saved.");
+        } catch (DuplicateEntityException e) {
+            redirect.addFlashAttribute("errorMessage", "That e-mail is already registered to another student.");
+        } catch (DataIntegrityViolationException e) {
+            // The pre-save lookup cannot see a concurrent writer; the database constraint still can.
+            redirect.addFlashAttribute("errorMessage", "That e-mail is already registered to another student.");
         } catch (ResearchMatchException e) {
             redirect.addFlashAttribute("errorMessage", e.getMessage());
         }

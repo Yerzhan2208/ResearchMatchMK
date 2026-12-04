@@ -114,6 +114,52 @@ class WebControllerTest {
         verify(session, never()).setRole(any());
     }
 
+    // ---------------------------------------------------------------- faculty switcher (issue #45)
+
+    @Test
+    void switchFacultySelectsItAndShowsTheProfessorView() throws Exception {
+        mvc.perform(post("/switch-faculty").param("facultyId", "2"))
+                .andExpect(redirectedUrl("/professor"))
+                .andExpect(flash().attributeExists("infoMessage"));
+        verify(session).selectFaculty(2L);
+        // A faculty choice is meaningless in the student view, so it also switches the role.
+        verify(session).setRole(DemoRoleSession.Role.PROFESSOR);
+    }
+
+    @Test
+    void switchFacultyWithoutAnIdFallsBackToTheDefault() throws Exception {
+        mvc.perform(post("/switch-faculty"))
+                .andExpect(redirectedUrl("/professor"));
+        verify(session).selectFaculty(null);
+    }
+
+    @Test
+    void switchFacultyWithAnUnknownIdIsAnErrorNotA500() throws Exception {
+        org.mockito.Mockito.doThrow(new ResourceNotFoundException("No faculty with id 404"))
+                .when(session).selectFaculty(404L);
+
+        mvc.perform(post("/switch-faculty").param("facultyId", "404"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("errorMessage"));
+        verify(session, never()).setRole(any());
+    }
+
+    @Test
+    void commonAttributesExposeEveryFacultyForTheSwitcher() {
+        WebController controller = new WebController(facade, session, applicationRepository, studentRepository);
+        org.springframework.ui.ExtendedModelMap model = new org.springframework.ui.ExtendedModelMap();
+        FacultyProfile one = new FacultyProfile();
+        one.setId(1L);
+        when(session.isStudentView()).thenReturn(false);
+        when(session.availableFaculties()).thenReturn(java.util.List.of(one));
+        when(session.currentFaculty()).thenReturn(one);
+
+        controller.professor(null, model);
+
+        assertThat(model.get("faculties")).isEqualTo(java.util.List.of(one));
+        assertThat(model.get("currentFaculty")).isSameAs(one);
+    }
+
     // ---------------------------------------------------------------- discover
 
     @Test
@@ -304,8 +350,9 @@ class WebControllerTest {
         when(session.currentStudent()).thenReturn(student());
         org.mockito.Mockito.doThrow(new DuplicateEntityException("dup"))
                 .when(facade).updateStudentProfile(eq(7L), any());
-        mvc.perform(post("/profile").param("name", "Ada").param("email", "x@y.com"))
-                .andExpect(flash().attribute("errorMessage", "dup"));
+        mvc.perform(post("/profile").param("name", "Ada").param("email", "ada@example.com"))
+                .andExpect(flash().attribute("errorMessage",
+                        "That e-mail is already registered to another student."));
     }
 
     @Test
@@ -703,14 +750,28 @@ class WebControllerTest {
     }
 
     @Test
-    void saveProfileDuplicateEmailFlashesError() throws Exception {
+    void saveProfileDatabaseConstraintRaceIsAFormErrorNotA500() throws Exception {
+        // The pre-save check cannot see a concurrent writer; the unique constraint still fires (issue #43).
         when(session.currentStudent()).thenReturn(student());
-        org.mockito.Mockito.doThrow(new DuplicateEntityException("dup"))
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate key"))
                 .when(facade).updateStudentProfile(eq(7L), any());
 
-        mvc.perform(post("/profile").param("name", "Ada").param("email", "ada@example.com"))
+        mvc.perform(post("/profile").param("email", "ada@example.com"))
                 .andExpect(redirectedUrl("/profile"))
-                .andExpect(flash().attribute("errorMessage", "dup"));
+                .andExpect(flash().attribute("errorMessage",
+                        "That e-mail is already registered to another student."));
+    }
+
+    @Test
+    void saveProfileNeverCallsTheFacadeForAMalformedEmail() throws Exception {
+        when(session.currentStudent()).thenReturn(student());
+
+        mvc.perform(post("/profile").param("email", "nope"))
+                .andExpect(redirectedUrl("/profile"))
+                .andExpect(flash().attributeExists("errorMessage"));
+
+        org.mockito.Mockito.verify(facade, org.mockito.Mockito.never())
+                .updateStudentProfile(org.mockito.ArgumentMatchers.anyLong(), any());
     }
 
     @Test
