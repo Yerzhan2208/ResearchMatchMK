@@ -268,10 +268,25 @@ public class WebController {
             }
         }
         model.addAttribute("candidates", candidates);
+        model.addAttribute("candidateSkills", candidateSkillMap(candidates));
         model.addAttribute("candidateError", candidateError);
         model.addAttribute("candidateQuery", q == null ? "" : q.trim());
         model.addAttribute("board", pipelineBoard(opportunities));
         return "professor";
+    }
+
+    /** Snapshot of each candidate's display skills, keyed by student id, for rendering outside the JPA session. */
+    private static Map<Long, List<String>> candidateSkillMap(List<StudentProfile> candidates) {
+        Map<Long, List<String>> skills = new LinkedHashMap<>();
+        if (candidates == null) {
+            return skills;
+        }
+        for (StudentProfile candidate : candidates) {
+            if (candidate != null && candidate.getId() != null) {
+                skills.put(candidate.getId(), CandidateSkillSearch.displaySkills(candidate));
+            }
+        }
+        return skills;
     }
 
     @PostMapping("/opportunities")
@@ -407,29 +422,33 @@ public class WebController {
         return filtered;
     }
 
+    /**
+     * True when the candidate's name or any of their <em>claimed or verified</em> skills contains the query.
+     *
+     * <p>Delegates to {@link CandidateSkillSearch#matchesSkill}; see that class for why claimed skills are
+     * searched (issue #49).
+     */
     private static boolean hasSkillContaining(StudentProfile c, String needle) {
-        if (c.getVerifiedSkills() != null) {
-            for (String sk : c.getVerifiedSkills()) {
-                if (sk != null && sk.toLowerCase().contains(needle)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return CandidateSkillSearch.matchesSkill(c, needle);
     }
 
     /**
      * Builds the professor's pipeline board: one column per {@link Application.Status}, each holding the
      * applications of the faculty's opportunities. Pure presentation grouping; no state rules here.
+     *
+     * <p>Each row is resolved into a {@link BoardCardView} so the template can show the applicant's name and the
+     * opportunity title instead of raw ids (issue #44). Names come from one lookup per distinct student, and the
+     * opportunity titles are reused from the list already loaded for the page - no per-card repository calls.
      */
-    private Map<String, List<Application>> pipelineBoard(List<Opportunity> opportunities) {
-        Map<String, List<Application>> board = new LinkedHashMap<>();
+    private Map<String, List<BoardCardView>> pipelineBoard(List<Opportunity> opportunities) {
+        Map<String, List<BoardCardView>> board = new LinkedHashMap<>();
         for (Application.Status status : Application.Status.values()) {
             board.put(status.name(), new ArrayList<>());
         }
         if (opportunities == null || opportunities.isEmpty()) {
             return board;
         }
+        Map<Long, String> studentNames = new LinkedHashMap<>();
         for (Opportunity opportunity : opportunities) {
             if (opportunity == null || opportunity.getId() == null) {
                 continue;
@@ -438,14 +457,38 @@ public class WebController {
             if (applications == null) {
                 continue;
             }
+            String opportunityTitle = blankToNull(opportunity.getTitle());
             for (Application application : applications) {
                 if (application == null || application.getStatus() == null) {
                     continue;
                 }
-                board.get(application.getStatus().name()).add(application);
+                String studentName = studentNames.computeIfAbsent(application.getStudentId(),
+                        id -> studentNameById(id));
+                board.get(application.getStatus().name())
+                        .add(new BoardCardView(application, studentName, opportunityTitle));
             }
         }
         return board;
+    }
+
+    /** Resolves a student's display name for a board card; {@code null} keeps the template on its id fallback. */
+    private String studentNameById(Long studentId) {
+        if (studentId == null) {
+            return null;
+        }
+        try {
+            return facade.findStudent(studentId)
+                    .map(StudentProfile::getName)
+                    .map(name -> blankToNull(name))
+                    .orElse(null);
+        } catch (ResearchMatchException e) {
+            // A dangling applicant id must not break the whole dashboard; the card falls back to the id.
+            return null;
+        }
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private static List<String> splitCsv(String value) {
