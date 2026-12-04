@@ -17,16 +17,15 @@ Issue), 24 (branch per Issue), 25–26 (failing regression test **before** the f
 
 | Measure | Value |
 | --- | --- |
-| Issues opened against this repository | **14** |
-| Issues closed | **14 / 14 (100 %)** |
-| Of which closed by a merged PR carrying `Closes #N` | **13** |
-| Of which closed by a PR that stated the fix but carried no `Closes` trailer | **1** (#18 — see §5) |
-| Pull requests merged | **18** (22 opened) |
-| Fix branches created | **6** (`fix/…`, `refactor/…`) |
+| Issues opened against this repository | **26** from rounds 1-3 (27 Nov - 4 Dec), see §2b |
+| Issues closed | **26 / 26** (round 4, the 4 Dec requirements audit, is in review - see §2c) |
+| Of which closed by a merged PR carrying `Closes #N` | **25** (#18 is the exception, see §5) |
+| Of which closed by a PR that stated the fix but carried no `Closes` trailer | **1** (#18 - see §5) |
+| Pull requests merged | **24** |
 | Suspected defects retracted during investigation before filing | **2** (see §5.4) |
-| Verification on `main` @ `533ba8b` | `mvn clean verify` — **647 tests, 0 failures, 0 errors** |
-| Line coverage | **100 %** (1857 / 1857) |
-| Branch coverage | **96.26 %** (772 / 802), gate ≥ 85 % |
+| Verification on `main` @ `9f0b77a` (PR #56 merge) | `mvn clean verify` - **753 tests, 0 failures, 0 errors** |
+| Line coverage | **99.81 %** (2049 / 2053). Policy target is 100 % - tracked in #64 |
+| Branch coverage | **96.38 %** (931 / 966), gate >= 85 % |
 
 Every defect listed here was reproduced before it was reported, and re-tested after the fix was merged.
 
@@ -93,6 +92,85 @@ All 14 Issues, in the order they were filed. `PR` is the pull request that close
 **By area:** `controllers/` 6 (#16, #17, #18, #22, #23, #24) · `matching/` 4 (#19, #20, #29, #32) ·
 `adapters/` 3 (#21, #25, #27) · tooling 1 (#26).
 **By owner:** Member 4 — 6 · Member 2 — 3 · Member 1 — 2 · Member 3 — 1 · Member 5 — 1.
+
+---
+
+## 2b. Rounds 2 and 3 (27 Nov - 4 Dec 2026): #38 - #49
+
+After the first submission the team kept testing the running application instead of the code. Thirteen
+further defects were found (#33 and #37 held documentation only). Every one was filed with the same lecture
+fields, assigned to the owner of the affected package, fixed on its own branch with a failing test first, and
+merged through a reviewed PR.
+
+| # | Title | Severity | Owner | Fix PR |
+| --- | --- | --- | --- | --- |
+| [#38](https://github.com/Yerzhan2208/ResearchMatchMK/issues/38) | Pipeline transitions have no actor check: a STUDENT can accept their own application | Critical (recruitment integrity) | Member 4 | #53 |
+| [#39](https://github.com/Yerzhan2208/ResearchMatchMK/issues/39) | `GET /api/students/{id}/...` leaks any student's applications and matches | Critical (privacy) | Member 4 | #52 |
+| [#40](https://github.com/Yerzhan2208/ResearchMatchMK/issues/40) | `POST /api/profile/import` trusts a caller-supplied GitHub handle | Critical (privacy) | Member 4 | #52 |
+| [#41](https://github.com/Yerzhan2208/ResearchMatchMK/issues/41) | Demo student identity split across two constants and borrows another student's handle | Normal | Member 4 | #55 |
+| [#42](https://github.com/Yerzhan2208/ResearchMatchMK/issues/42) | H2 web console enabled on the public port with a blank `sa` password | Major (security) | Member 1 | #55 |
+| [#43](https://github.com/Yerzhan2208/ResearchMatchMK/issues/43) | Saving a duplicate e-mail returns a 500 instead of a form error | Normal | Member 4 | #56 |
+| [#44](https://github.com/Yerzhan2208/ResearchMatchMK/issues/44) | Professor board shows `Application #N` instead of name, opportunity and statement | Normal | Member 4 | #51 |
+| [#45](https://github.com/Yerzhan2208/ResearchMatchMK/issues/45) | Only the lowest-id faculty is reachable | Normal | Member 4 | #56 |
+| [#46](https://github.com/Yerzhan2208/ResearchMatchMK/issues/46) | Fit score is unreadable: a perfect match scores about 32 % | Normal | Member 2 | #54 |
+| [#47](https://github.com/Yerzhan2208/ResearchMatchMK/issues/47) | `maxApplicants` is stored and displayed but never enforced | Major | Member 3 | #50 |
+| [#48](https://github.com/Yerzhan2208/ResearchMatchMK/issues/48) | Profile UI: invalid e-mail accepted, blank Year/Hours nulled | Normal | Member 4 | #56 |
+| [#49](https://github.com/Yerzhan2208/ResearchMatchMK/issues/49) | Faculty candidate filter ignores claimed skills | Normal | Member 4 | #51 |
+
+**Two findings worth reading in the code.**
+
+- **#38 / #53** - the transition matrix itself was correct, but nothing checked *who* was transitioning.
+  `RecruitmentPipeline` now requires a faculty that owns the opportunity, and a `STUDENT` session gets
+  `403 "Only a professor can move an application through its stages."`
+- **#39 / #52** - the privacy rule (`AGENTS.md` §4) held on the *faculty* side but the student side read any
+  `{id}`. Reads are now scoped to the session student.
+
+---
+
+## 2c. Round 4: the 4 Dec 2026 requirements audit (in review)
+
+A full audit against `AGENTS.md` and `docs/integration-contracts.md`, performed on the packaged jar rather
+than on the tests, filed nine further defects. As of this revision they are open with a PR under review.
+
+| # | Title | Severity | Owner | PR |
+| --- | --- | --- | --- | --- |
+| [#57](https://github.com/Yerzhan2208/ResearchMatchMK/issues/57) | A STUDENT session can publish an opportunity attributed to a professor | Major | Member 4 | in review |
+| [#58](https://github.com/Yerzhan2208/ResearchMatchMK/issues/58) | The professor view can write to the student: apply, edit profile, import skills | Major | Member 4 | in review |
+| [#59](https://github.com/Yerzhan2208/ResearchMatchMK/issues/59) | A too-long name is reported as "e-mail already registered" (regression from #43) | Normal | Member 4 | #69 |
+| [#60](https://github.com/Yerzhan2208/ResearchMatchMK/issues/60) | Academic year is not validated: -5, 0 and 8 are accepted | Normal | Member 4 | #68 |
+| [#61](https://github.com/Yerzhan2208/ResearchMatchMK/issues/61) | `DataSeeder` intermittently aborts startup with a duplicate demo student | Major | Member 3 | reported |
+| [#62](https://github.com/Yerzhan2208/ResearchMatchMK/issues/62) | First-visit redirect puts the session id in the URL (`;jsessionid=`) | Normal | Member 4 | #66 |
+| [#63](https://github.com/Yerzhan2208/ResearchMatchMK/issues/63) | The faculty candidate view is always empty on a fresh checkout | Minor | Member 3 | reported |
+| [#64](https://github.com/Yerzhan2208/ResearchMatchMK/issues/64) | This register and the verdict doc were stale | Minor | Member 1 | this PR |
+| [#65](https://github.com/Yerzhan2208/ResearchMatchMK/issues/65) | `WebController` still catches `UnsupportedOperationException` for a long-implemented engine | Minor | Member 4 | #67 |
+
+### What the audit confirmed holds
+
+- All 33 required pattern classes exist with their contractual names (`AGENTS.md` §6).
+- No `TODO` stubs remain; `matching/`, `pipeline/`, `adapters/` and `factory/` import nothing from `controllers/`.
+- The privacy rule holds: `searchableByFaculty` defaults to `false`, and `discoverCandidates` returns `[]`
+  for a fresh checkout rather than the roster.
+- Transition matrix and ownership: shortlist -> interview -> accept, terminal after accept; another faculty
+  gets `403`.
+- Duplicate applications and the `maxApplicants` cap are both enforced.
+- Imported sample data is labelled "Offline fixture (sample data, not fetched)" and never promoted to
+  `verifiedSkills`.
+
+### What it did not hold
+
+- **Line coverage** is 99.81 %, below the stated 100 % policy: four lines in `WebController`,
+  `MvcErrorAdvice` and `ResearchMatchFacade` (`#64`).
+- **Authorization is one-sided.** The professor -> student boundary has no role gate on the write endpoints
+  (`#58`), and `POST /api/opportunities` accepts a STUDENT session (`#57`).
+- **Input validation is asymmetric.** `OpportunityBuilder` enforces academic year 1-4; `saveStudent` did not
+  (`#60`).
+
+### A wrong conclusion, recorded rather than hidden
+
+While auditing I read opportunity ids as if they followed seed order, concluded that the owning faculty was
+being rejected on their own opportunity, and was about to file a false bug. Listing `/api/faculties/{id}/opportunities`
+showed the ownership check was correct. The claim was withdrawn before filing; it is listed here because
+the register's value depends on it not quietly absorbing near-misses.
 
 ---
 
