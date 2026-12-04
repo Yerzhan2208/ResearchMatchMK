@@ -1,14 +1,14 @@
-# AGENTS.md — ResearchMatch
+﻿# AGENTS.md — ResearchMatch
 
 **CS3383 AI for Software Engineering — group project.**
 
 These rules are **binding for every future OpenCode session** (and any AI or human contributor).
-Read this file fully, plus [`docs/integration-contracts.md`](docs/integration-contracts.md), before changing
+Read this file fully, plus [`Docs/integration-contracts.md`](Docs/integration-contracts.md), before changing
 anything. If a task conflicts with these files, stop and ask.
 
-Session hand-off notes live in [`agent-notes/`](agent-notes/) (one Markdown file per task, see its
-[README](agent-notes/README.md)); add a note there at the end of each task. Coverage can be inspected with
-`scripts/coverage.sh` (macOS/Linux) or `scripts\coverage.bat` (Windows) — see §5.
+Session hand-off notes live in [`Docs/agent-notes/`](Docs/agent-notes/) (one Markdown file per task, see its
+[README](Docs/agent-notes/README.md)); add a note there at the end of each task. Coverage can be inspected with
+`Source/scripts/coverage.sh` (macOS/Linux) or `Source\scripts\coverage.bat` (Windows) — see §5.
 
 ---
 
@@ -21,10 +21,10 @@ Session hand-off notes live in [`agent-notes/`](agent-notes/) (one Markdown file
 | Web / UI | `spring-boot-starter-web` + `spring-boot-starter-thymeleaf` + `spring-boot-starter-validation` |
 | Persistence | `spring-boot-starter-data-jpa` |
 | Database | **H2 in-memory** (`jdbc:h2:mem:researchmatch`) — no external DB, no migration tooling |
-| Build | **Maven** (`pom.xml` at root) |
+| Build | **Maven** (`Source/pom.xml`) |
 | Unit tests | **JUnit 5** (`org.junit.jupiter`) + AssertJ |
 | Mocks | **Mockito** (via `spring-boot-starter-test`) |
-| Coverage | **JaCoCo** — HTML + XML in `target/site/jacoco/`; **≥ 85 % branch coverage** required on feature PRs |
+| Coverage | **JaCoCo** — HTML + XML in `Source/target/site/jacoco/`; **≥ 85 % branch coverage** required on feature PRs |
 
 Do not add dependencies, change the Spring Boot version, or swap the database without group approval.
 
@@ -32,9 +32,9 @@ Do not add dependencies, change the Spring Boot version, or swap the database wi
 
 ```bash
 mvn clean test jacoco:report     # tests + coverage report
-mvn clean package                # tests + executable target/researchmatch.jar
+mvn clean package                # tests + executable Source/target/researchmatch.jar
 mvn verify                       # adds the 85 % branch coverage gate
-run.bat                          # java -jar target/researchmatch.jar
+Source\run.bat                   # java -jar Source\target\researchmatch.jar
 ```
 
 ---
@@ -52,9 +52,9 @@ fix a compile error. Report it instead.
 | `config/DataSeeder.java` + `config/AdapterRegistry.java` | **Member 3** | Only these two files. |
 | `matching/` | **Member 2** | Chain of Responsibility + Strategy. |
 | `adapters/`, `pipeline/`, `factory/` | **Member 3** | Adapter, State, Observer, Builder. |
-| `controllers/`, `src/main/resources/templates/` | **Member 4** | Facade + UI. |
-| `src/test/java/com/researchmatch/` | Everyone | Mirrors main packages; see §5. |
-| `pom.xml`, `application.properties`, `AGENTS.md`, `docs/`, CI | Group | Change only with approval. |
+| `controllers/`, `Source/src/main/resources/templates/` | **Member 4** | Facade + UI. |
+| `Source/src/test/java/com/researchmatch/` | Everyone | Mirrors main packages; see §5. |
+| `Source/pom.xml`, `application.properties`, `AGENTS.md`, `Docs/`, CI | Group | Change only with approval. |
 
 `FROZEN` means read-only for everyone except the owner.
 
@@ -66,7 +66,7 @@ fix a compile error. Report it instead.
    differently-named methods. The baseline exists precisely so all five branches compile against each other.
 2. Every unimplemented entry point throws `UnsupportedOperationException("TODO (Member X): ...")`. Keep that
    pattern: **never** return a fake successful result, an empty "success", or silently swallow input.
-3. **Public contracts in `docs/integration-contracts.md` must not be modified without group approval.**
+3. **Public contracts in `Docs/integration-contracts.md` must not be modified without group approval.**
    Adding a method is a contract change too. Record approved changes in the doc's change log.
 4. **Mock what is not yours.** If a dependency is not merged or still a `TODO`, mock it
    (`Mockito.mock(...)`, `@Mock`, `@MockBean`). Never implement another member's business logic to unblock
@@ -113,15 +113,15 @@ the DB column (`nullable = false`).
 - Every feature PR **MUST include JUnit 5 tests**; new/changed code must keep the bundle at
   **≥ 85 % branch coverage** (`mvn verify` enforces it).
 - The project must maintain **100 % line coverage with no exceptions**; strive for **100 % branch coverage**, keeping the existing **≥ 85 %** gate as the enforced minimum.
-- Tests mirror main packages: `matching/X.java` → `src/test/java/com/researchmatch/matching/XTest.java`.
+- Tests mirror main packages: `matching/X.java` → `Source/src/test/java/com/researchmatch/matching/XTest.java`.
 - Each member owns the tests for their components. **Member 5** owns end-to-end integration tests
-  (`src/test/java/com/researchmatch/integration/`) and coordinates coverage improvements — coordinate
+  (`Source/src/test/java/com/researchmatch/integration/`) and coordinates coverage improvements — coordinate
   before touching another member's test package.
 - Use Mockito for collaborators; use `@SpringBootTest` only for wiring/integration.
 - `ApplicationContextTest` is the baseline wiring check: if it fails, the branch does not integrate.
 - `config/DataSeeder` runs on startup, so the test DB is **not empty**. Do not assert `count() == 0`.
-- View coverage any time with **`scripts/coverage.sh`** (macOS/Linux) or **`scripts\coverage.bat`**
-  (Windows); both wrap `scripts/coverage.py`. It prints overall line/branch % with PASS/FAIL, a per-class
+- View coverage any time with **`Source/scripts/coverage.sh`** (macOS/Linux) or **`Source\scripts\coverage.bat`**
+  (Windows); both wrap `Source/scripts/coverage.py`. It prints overall line/branch % with PASS/FAIL, a per-class
   gap table, `--html` for a dashboard and `--open` for the JaCoCo HTML report. New code that lacks tests
   shows up as a `gap` row. Gap rows are **informational**: the exit code is 0 when the gated counters pass,
   and only `--fail-line`/`--fail-branch` make it fail. The `.sh` wrappers need bash (WSL or Git Bash).
@@ -130,7 +130,7 @@ the DB column (`nullable = false`).
 
 ## 6. Required design patterns & exact names
 
-Names are contractual — see `docs/integration-contracts.md` for full signatures.
+Names are contractual — see `Docs/integration-contracts.md` for full signatures.
 
 | Pattern | Classes | Package |
 | --- | --- | --- |
