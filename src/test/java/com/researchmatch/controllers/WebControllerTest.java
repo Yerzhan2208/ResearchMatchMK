@@ -443,41 +443,45 @@ class WebControllerTest {
         app.setStatus(Application.Status.NEW);
         app.setStatement("I built a tokeniser and would love to join.");
         when(applicationRepository.findByOpportunityId(10L)).thenReturn(List.of(app));
-        when(studentRepository.findById(7L)).thenReturn(java.util.Optional.of(student()));
+        when(facade.findStudent(7L)).thenReturn(java.util.Optional.of(student()));
 
         MvcResult result = mvc.perform(get("/professor")).andExpect(status().isOk()).andReturn();
 
         @SuppressWarnings("unchecked")
-        Map<String, List<ApplicationCard>> board =
-                (Map<String, List<ApplicationCard>>) result.getModelAndView().getModel().get("board");
+        Map<String, List<BoardCardView>> board =
+                (Map<String, List<BoardCardView>>) result.getModelAndView().getModel().get("board");
         assertThat(board.get("NEW")).hasSize(1);
-        ApplicationCard card = board.get("NEW").get(0);
+        BoardCardView card = board.get("NEW").get(0);
+        assertThat(card.application().getStatement()).isEqualTo("I built a tokeniser and would love to join.");
         assertThat(card.studentName()).isEqualTo("Ada");
-        assertThat(card.statement()).isEqualTo("I built a tokeniser and would love to join.");
         assertThat(card.opportunityTitle()).isEqualTo("NLP Research Assistant");
     }
 
     @Test
-    void applicationCardFallsBackWhenStudentOrDataIsMissing() {
-        // A deleted student row must not blank the card out: the template still needs something to show.
-        Application app = new Application(1L, null, 10L);
-        app.setStatement(null);
+    void boardCardFallsBackToNullNameAndTitleWhenUnresolved() throws Exception {
+        // A board card whose student/opportunity cannot be resolved keeps null name/title; the template
+        // then falls back to the ids, so a dangling row is still identifiable instead of blanking out.
+        when(session.currentFaculty()).thenReturn(faculty());
+        Opportunity untitled = new Opportunity(10L, 3L, "   ", "d");
+        when(facade.opportunitiesForFaculty(3L)).thenReturn(List.of(untitled));
+        when(facade.discoverCandidates(3L)).thenReturn(List.of());
+        when(facade.findStudent(7L)).thenReturn(java.util.Optional.empty());
+        Application app = new Application(1L, 7L, 10L);
+        app.setStatus(Application.Status.NEW);
+        when(applicationRepository.findByOpportunityId(10L)).thenReturn(List.of(app));
 
-        ApplicationCard noStudent = new ApplicationCard(app, null, null);
-        assertThat(noStudent.studentName()).isEqualTo("Student null");
-        assertThat(noStudent.statement()).isEmpty();
-        assertThat(noStudent.opportunityTitle()).isEqualTo("Opportunity 10");
+        MvcResult result = mvc.perform(get("/professor")).andExpect(status().isOk()).andReturn();
 
-        StudentProfile blank = new StudentProfile();
-        blank.setName("   ");
-        Opportunity untitled = new Opportunity(10L, 3L, "  ", "d");
-        ApplicationCard blankish = new ApplicationCard(app, blank, untitled);
-        assertThat(blankish.studentName()).isEqualTo("Student null");
-        assertThat(blankish.opportunityTitle()).isEqualTo("Opportunity 10");
+        @SuppressWarnings("unchecked")
+        List<BoardCardView> newColumn =
+                ((Map<String, List<BoardCardView>>) result.getModelAndView().getModel().get("board")).get("NEW");
+        assertThat(newColumn).hasSize(1);
+        assertThat(newColumn.get(0).studentName()).isNull();
+        assertThat(newColumn.get(0).opportunityTitle()).isNull();
     }
 
     @Test
-    void applicationCardHandlesNullStudentId() throws Exception {
+    void professorBoardHandlesNullStudentIdWithoutLeakingRepositoryLookup() throws Exception {
         when(session.currentFaculty()).thenReturn(faculty());
         Opportunity op = new Opportunity(10L, 3L, "NLP", "d");
         when(facade.opportunitiesForFaculty(3L)).thenReturn(List.of(op));
@@ -487,6 +491,7 @@ class WebControllerTest {
         when(applicationRepository.findByOpportunityId(10L)).thenReturn(List.of(orphan));
 
         mvc.perform(get("/professor")).andExpect(status().isOk());
+        // Names are resolved via the facade, never by the controller hitting StudentRepository directly.
         verify(studentRepository, never()).findById(any());
     }
 
