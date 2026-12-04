@@ -1,5 +1,9 @@
 package com.researchmatch.controllers;
 
+import com.researchmatch.config.DuplicateEntityException;
+import org.springframework.dao.DataIntegrityViolationException;
+
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -21,6 +25,30 @@ final class ProfileValidation {
     static final int MAX_TEXT_LENGTH = 200;
 
     private ProfileValidation() {
+    }
+
+    /**
+     * True when a persistence failure is the unique-e-mail constraint.
+     *
+     * <p>Issue #59: the controller used to report <em>every</em> {@link DataIntegrityViolationException} as
+     * "that e-mail is already registered", so a too-long name (rejected by the {@code NAME} column) told the
+     * student their address was taken. Only a failure whose cause chain names the e-mail column qualifies;
+     * anything else is surfaced honestly.
+     */
+    static boolean isDuplicateEmailFailure(Throwable failure) {
+        if (failure instanceof DuplicateEntityException) {
+            return true;
+        }
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            String message = cause.getMessage();
+            if (message != null && message.toLowerCase(Locale.ROOT).contains("student_profiles(email")) {
+                return true;
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+        }
+        return false;
     }
 
     /**
