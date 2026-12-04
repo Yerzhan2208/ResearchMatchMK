@@ -150,11 +150,14 @@ public class ApiController {
     @PostMapping("/applications/{id}/transition")
     public Application transition(@PathVariable("id") Long applicationId,
                                   @RequestParam("action") String action) {
+        // Hiring moves are a professor action: a STUDENT session has no faculty id and is refused (issue #38).
+        FacultyProfile actingFaculty = session.isStudentView() ? null : session.currentFaculty();
+        Long actingFacultyId = actingFaculty == null ? null : actingFaculty.getId();
         return switch (action == null ? "" : action.trim().toLowerCase()) {
-            case "shortlist" -> facade.shortlist(applicationId);
-            case "interview" -> facade.scheduleInterview(applicationId);
-            case "accept" -> facade.accept(applicationId);
-            case "reject" -> facade.reject(applicationId);
+            case "shortlist" -> facade.shortlist(applicationId, actingFacultyId);
+            case "interview" -> facade.scheduleInterview(applicationId, actingFacultyId);
+            case "accept" -> facade.accept(applicationId, actingFacultyId);
+            case "reject" -> facade.reject(applicationId, actingFacultyId);
             default -> throw new com.researchmatch.config.InvalidRequestException("Unknown action: " + action);
         };
     }
@@ -257,6 +260,11 @@ public class ApiController {
     @ExceptionHandler(com.researchmatch.config.ResourceNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleNotFound(ResearchMatchException e) {
         return problem(HttpStatus.NOT_FOUND, e);
+    }
+
+    @ExceptionHandler(com.researchmatch.config.AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleForbidden(ResearchMatchException e) {
+        return problem(HttpStatus.FORBIDDEN, e);
     }
 
     @ExceptionHandler({com.researchmatch.config.InvalidRequestException.class,
