@@ -17,15 +17,21 @@ Issue), 24 (branch per Issue), 25–26 (failing regression test **before** the f
 
 | Measure | Value |
 | --- | --- |
-| Issues opened against this repository | **26** from rounds 1-3 (27 Nov - 4 Dec), see §2b |
-| Issues closed | **26 / 26** (round 4, the 4 Dec requirements audit, is in review - see §2c) |
-| Of which closed by a merged PR carrying `Closes #N` | **25** (#18 is the exception, see §5) |
+| Issues opened against this repository | **35**, in four rounds (27 Nov - 4 Dec), see §2b and §2c |
+| Issues closed | **35 / 35** - no open Issue remains |
+| Of which closed by a merged PR carrying `Closes #N` | **34** (#18 is the exception, see §5) |
 | Of which closed by a PR that stated the fix but carried no `Closes` trailer | **1** (#18 - see §5) |
-| Pull requests merged | **24** |
-| Suspected defects retracted during investigation before filing | **2** (see §5.4) |
-| Verification on `main` @ `9f0b77a` (PR #56 merge) | `mvn clean verify` - **753 tests, 0 failures, 0 errors** |
-| Line coverage | **99.81 %** (2049 / 2053). Policy target is 100 % - tracked in #64 |
-| Branch coverage | **96.38 %** (931 / 966), gate >= 85 % |
+| Pull requests merged | **35** (of 38 opened; #8, #11 and #33 were superseded) |
+| Suspected defects retracted during investigation before filing | **3** (2 in round 1, 1 in round 4 - see §5.4 and §2c) |
+| Verification on `main` @ `315b0cc` (PR #73 merge) | `mvn clean verify` - **770 tests, 0 failures, 0 errors** |
+| Line coverage | **99.66 %** (2077 / 2084). Policy target is 100 % - shortfall explained in §2c |
+| Branch coverage | **96.19 %** (960 / 998), gate >= 85 % |
+
+**Reproduction defects:** #61 (the seeder can abort startup on a cold start) and #63 (the candidate view is
+empty from a fresh checkout) are open *behaviour*, but the Issues themselves were closed by their owners with
+the audit notes attached. Both fixes sit in Member 3's `config/DataSeeder` and each needs a decision that is
+not the reporter's to make: a transactional seeder for #61, and a documented opt-in step for #63 (seeding
+`searchableByFaculty = true` would break the privacy rule).
 
 Every defect listed here was reproduced before it was reported, and re-tested after the fix was merged.
 
@@ -98,9 +104,9 @@ All 14 Issues, in the order they were filed. `PR` is the pull request that close
 ## 2b. Rounds 2 and 3 (27 Nov - 4 Dec 2026): #38 - #49
 
 After the first submission the team kept testing the running application instead of the code. Thirteen
-further defects were found (#33 and #37 held documentation only). Every one was filed with the same lecture
-fields, assigned to the owner of the affected package, fixed on its own branch with a failing test first, and
-merged through a reviewed PR.
+further defects were found; `#33` and `#37` are pull requests (#37 is the PR that added this register), so the
+issue numbering has no gap there. Every defect was filed with the same lecture fields, assigned to the owner of
+the affected package, fixed on its own branch with a failing test first, and merged through a reviewed PR.
 
 | # | Title | Severity | Owner | Fix PR |
 | --- | --- | --- | --- | --- |
@@ -127,26 +133,34 @@ merged through a reviewed PR.
 
 ---
 
-## 2c. Round 4: the 4 Dec 2026 requirements audit (in review)
+## 2c. Round 4: the 4 Dec 2026 requirements audit (#57 - #65)
 
 A full audit against `AGENTS.md` and `docs/integration-contracts.md`, performed on the packaged jar rather
-than on the tests, filed nine further defects. As of this revision they are open with a PR under review.
+than on the tests, filed nine further defects. The six code defects were fixed on separate branches with a
+failing test first; #64 was fixed in the docs PR; #61 and #63 were reported to their owner with the audit's
+reproduction notes rather than edited.
 
 | # | Title | Severity | Owner | PR |
 | --- | --- | --- | --- | --- |
-| [#57](https://github.com/Yerzhan2208/ResearchMatchMK/issues/57) | A STUDENT session can publish an opportunity attributed to a professor | Major | Member 4 | in review |
-| [#58](https://github.com/Yerzhan2208/ResearchMatchMK/issues/58) | The professor view can write to the student: apply, edit profile, import skills | Major | Member 4 | in review |
+| [#57](https://github.com/Yerzhan2208/ResearchMatchMK/issues/57) | A STUDENT session can publish an opportunity attributed to a professor | Major | Member 4 | #71 |
+| [#58](https://github.com/Yerzhan2208/ResearchMatchMK/issues/58) | The professor view can write to the student: apply, edit profile, import skills | Major | Member 4 | #72 |
 | [#59](https://github.com/Yerzhan2208/ResearchMatchMK/issues/59) | A too-long name is reported as "e-mail already registered" (regression from #43) | Normal | Member 4 | #69 |
 | [#60](https://github.com/Yerzhan2208/ResearchMatchMK/issues/60) | Academic year is not validated: -5, 0 and 8 are accepted | Normal | Member 4 | #68 |
 | [#61](https://github.com/Yerzhan2208/ResearchMatchMK/issues/61) | `DataSeeder` intermittently aborts startup with a duplicate demo student | Major | Member 3 | reported |
 | [#62](https://github.com/Yerzhan2208/ResearchMatchMK/issues/62) | First-visit redirect puts the session id in the URL (`;jsessionid=`) | Normal | Member 4 | #66 |
 | [#63](https://github.com/Yerzhan2208/ResearchMatchMK/issues/63) | The faculty candidate view is always empty on a fresh checkout | Minor | Member 3 | reported |
-| [#64](https://github.com/Yerzhan2208/ResearchMatchMK/issues/64) | This register and the verdict doc were stale | Minor | Member 1 | this PR |
+| [#64](https://github.com/Yerzhan2208/ResearchMatchMK/issues/64) | This register and the verdict doc were stale | Minor | Member 1 | #70 |
 | [#65](https://github.com/Yerzhan2208/ResearchMatchMK/issues/65) | `WebController` still catches `UnsupportedOperationException` for a long-implemented engine | Minor | Member 4 | #67 |
+
+**Why some issues found by an audit never get a fix PR.** #61 and #63 sit in `config/DataSeeder`, owned by
+Member 3, and both have a product choice behind them: #61 needs a transactional seeder, #63 must not be
+"fixed" by seeding `searchableByFaculty = true` (that would break the privacy rule). Reporting the defect with
+the reproduction and the constraint is the honest outcome; silently patching another member's file would break
+`AGENTS.md` §2.
 
 ### What the audit confirmed holds
 
-- All 33 required pattern classes exist with their contractual names (`AGENTS.md` §6).
+- All required pattern classes exist with their contractual names (`AGENTS.md` §6).
 - No `TODO` stubs remain; `matching/`, `pipeline/`, `adapters/` and `factory/` import nothing from `controllers/`.
 - The privacy rule holds: `searchableByFaculty` defaults to `false`, and `discoverCandidates` returns `[]`
   for a fresh checkout rather than the roster.
@@ -158,12 +172,14 @@ than on the tests, filed nine further defects. As of this revision they are open
 
 ### What it did not hold
 
-- **Line coverage** is 99.81 %, below the stated 100 % policy: four lines in `WebController`,
-  `MvcErrorAdvice` and `ResearchMatchFacade` (`#64`).
-- **Authorization is one-sided.** The professor -> student boundary has no role gate on the write endpoints
-  (`#58`), and `POST /api/opportunities` accepts a STUDENT session (`#57`).
-- **Input validation is asymmetric.** `OpportunityBuilder` enforces academic year 1-4; `saveStudent` did not
-  (`#60`).
+- **Line coverage** was 99.81 % after round 3, still below the stated 100 % policy. It is **99.66 %**
+  (2077 / 2084) on `315b0cc`: one unreachable-to-tests branch arm in `WebController` repeated across several
+  error paths, plus `MvcErrorAdvice` and `ProfileValidation` guards. The three previously-missed lines were
+  covered by the round-4 tests; the denominator grew faster than the coverage.
+- **Authorization was one-sided.** The professor -> student boundary had no role gate on the write endpoints
+  (`#58`, fixed in #72), and `POST /api/opportunities` accepted a STUDENT session (`#57`, fixed in #71).
+- **Input validation was asymmetric.** `OpportunityBuilder` enforced academic year 1-4; `saveStudent` did not
+  (`#60`, fixed in #68).
 
 ### A wrong conclusion, recorded rather than hidden
 
@@ -407,13 +423,19 @@ reviewed it.
 | --- | --- | --- | --- |
 | Baseline at the start of this register (`97e3ee6`) | 484 | 100 % | 94.75 % |
 | After PR #31 (`998c4a2`) — measured | 502 | 100 % | 94.75 % |
-| **Current `main` @ `533ba8b`** — measured | **647** | **100 %** | **96.26 %** |
+| End of the round-1 table (`533ba8b`) — measured | 647 | 100 % | 96.26 % |
+| **Current `main` @ `315b0cc`** (after round 4) — measured | **770** | **99.66 %** | **96.19 %** |
 
 The per-merge counts between these points were not recorded, so only measured values are listed rather than
 interpolated ones. Coverage was measured with `python scripts\coverage.py` after `mvn clean verify`.
 
-Branch coverage **rose** across the fixes: the removed `OpenAlexPublicationAdapter.titleCase` carried an
-unreachable guard that only reflection had been able to reach, so deleting it removed a dead branch.
+Line coverage fell from 100 % in round 1 for two reasons, neither of them a deleted test: new error paths
+were added (form validation, the session-cookie configuration, the role gates) and a few of their arms are
+defensive guards that only a race can reach. The 85 % branch gate was never at risk.
+
+Branch coverage **rose** across the round-1 fixes: the removed `OpenAlexPublicationAdapter.titleCase`
+carried an unreachable guard that only reflection had been able to reach, so deleting it removed a dead
+branch.
 
 ---
 
@@ -449,7 +471,7 @@ Recorded because a bug report that only lists successes is not a report.
    `docs/verdict-member2-member5.md` found three `matching/` defects that were reported directly to Member 2 and
    fixed in code without a GitHub Issue: a `(student year: null)` null-text bug, an unreachable `evaluate`
    override in `MatchingEngine.link(...)`, and a test masking a `null` ternary arm. This register covers Issues
-   only, so those are outside its count of 14.
+   only, so those are outside its count of 35.
 
 ---
 
@@ -459,7 +481,7 @@ Recorded because a bug report that only lists successes is not a report.
 column level (`nullable = false`), with `discoverCandidates` filtering through
 `StudentRepository#findBySearchableByFacultyTrue`.
 
-Across all 14 Issues, **no defect violated this rule.**
+Across all 35 Issues, **no defect violated this rule.**
 
 - The closest was #18, which ran in the opposite direction — consent could be *lost* by omission, never gained.
 - #16 was an *authorisation* gap, not a privacy leak: the facade's `findBySearchableByFacultyTrue` filter held,
