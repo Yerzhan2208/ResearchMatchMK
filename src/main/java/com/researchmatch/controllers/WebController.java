@@ -225,6 +225,13 @@ public class WebController {
             redirect.addFlashAttribute("errorMessage", "That e-mail address is not valid: " + email.trim());
             return "redirect:/profile";
         }
+        if (name != null && name.trim().length() > ProfileValidation.MAX_TEXT_LENGTH) {
+            // Reject here so the database column limit never decides and the message names the real field
+            // (issue #59).
+            redirect.addFlashAttribute("errorMessage",
+                    "That name is too long (at most " + ProfileValidation.MAX_TEXT_LENGTH + " characters).");
+            return "redirect:/profile";
+        }
         boolean yearSubmitted = submittedFields.containsKey("academicYear")
                 && !ProfileValidation.isBlankSubmission(submittedFields, "academicYear");
         boolean hoursSubmitted = submittedFields.containsKey("hoursPerWeek")
@@ -246,8 +253,14 @@ public class WebController {
         } catch (DuplicateEntityException e) {
             redirect.addFlashAttribute("errorMessage", "That e-mail is already registered to another student.");
         } catch (DataIntegrityViolationException e) {
-            // The pre-save lookup cannot see a concurrent writer; the database constraint still can.
-            redirect.addFlashAttribute("errorMessage", "That e-mail is already registered to another student.");
+            // The pre-save lookup cannot see a concurrent writer; the database constraint still can. Only the
+            // unique-e-mail constraint deserves that message (issue #59); anything else is a different fault.
+            if (ProfileValidation.isDuplicateEmailFailure(e)) {
+                redirect.addFlashAttribute("errorMessage", "That e-mail is already registered to another student.");
+            } else {
+                redirect.addFlashAttribute("errorMessage",
+                        "The profile could not be saved: one of the values is too long or invalid.");
+            }
         } catch (ResearchMatchException e) {
             redirect.addFlashAttribute("errorMessage", e.getMessage());
         }
