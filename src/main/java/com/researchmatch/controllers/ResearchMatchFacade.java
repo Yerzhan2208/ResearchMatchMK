@@ -20,6 +20,7 @@ import com.researchmatch.repository.FacultyRepository;
 import com.researchmatch.repository.OpportunityRepository;
 import com.researchmatch.repository.SkillEvidenceRepository;
 import com.researchmatch.repository.StudentRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
@@ -138,7 +139,16 @@ public class ResearchMatchFacade {
         StudentProfile student = getStudent(studentId);
         refreshForUpdate(student);
         edit.accept(student);
-        saveStudent(student);
+        try {
+            saveStudent(student);
+            // Force the UPDATE now: the unique-email constraint can only fire on flush/commit, which would
+            // otherwise happen after this method returns and escape the callers' error handling (issue #43).
+            if (entityManager != null) {
+                entityManager.flush();
+            }
+        } catch (DataIntegrityViolationException e) {
+            throw new DuplicateEntityException("A student with e-mail " + student.getEmail() + " already exists");
+        }
     }
 
     /** Serialize form edits and imports for the same student until the transaction commits. */

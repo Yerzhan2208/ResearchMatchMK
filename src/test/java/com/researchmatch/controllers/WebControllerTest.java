@@ -304,8 +304,9 @@ class WebControllerTest {
         when(session.currentStudent()).thenReturn(student());
         org.mockito.Mockito.doThrow(new DuplicateEntityException("dup"))
                 .when(facade).updateStudentProfile(eq(7L), any());
-        mvc.perform(post("/profile").param("name", "Ada").param("email", "x@y.com"))
-                .andExpect(flash().attribute("errorMessage", "dup"));
+        mvc.perform(post("/profile").param("name", "Ada").param("email", "ada@example.com"))
+                .andExpect(flash().attribute("errorMessage",
+                        "That e-mail is already registered to another student."));
     }
 
     @Test
@@ -703,14 +704,28 @@ class WebControllerTest {
     }
 
     @Test
-    void saveProfileDuplicateEmailFlashesError() throws Exception {
+    void saveProfileDatabaseConstraintRaceIsAFormErrorNotA500() throws Exception {
+        // The pre-save check cannot see a concurrent writer; the unique constraint still fires (issue #43).
         when(session.currentStudent()).thenReturn(student());
-        org.mockito.Mockito.doThrow(new DuplicateEntityException("dup"))
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate key"))
                 .when(facade).updateStudentProfile(eq(7L), any());
 
-        mvc.perform(post("/profile").param("name", "Ada").param("email", "ada@example.com"))
+        mvc.perform(post("/profile").param("email", "ada@example.com"))
                 .andExpect(redirectedUrl("/profile"))
-                .andExpect(flash().attribute("errorMessage", "dup"));
+                .andExpect(flash().attribute("errorMessage",
+                        "That e-mail is already registered to another student."));
+    }
+
+    @Test
+    void saveProfileNeverCallsTheFacadeForAMalformedEmail() throws Exception {
+        when(session.currentStudent()).thenReturn(student());
+
+        mvc.perform(post("/profile").param("email", "nope"))
+                .andExpect(redirectedUrl("/profile"))
+                .andExpect(flash().attributeExists("errorMessage"));
+
+        org.mockito.Mockito.verify(facade, org.mockito.Mockito.never())
+                .updateStudentProfile(org.mockito.ArgumentMatchers.anyLong(), any());
     }
 
     @Test

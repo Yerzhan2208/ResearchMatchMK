@@ -60,7 +60,8 @@ class ProfilePersistenceTest {
                 .andExpect(flash().attributeExists("successMessage"));
         flushAndClear();
         assertThat(demoStudent().isSearchableByFaculty()).isTrue();
-        assertThat(demoStudent().getHoursPerWeek()).isNull();
+        // A blank numeric box means "unchanged", not "clear it" (issue #48).
+        assertThat(demoStudent().getHoursPerWeek()).isEqualTo(student.getHoursPerWeek());
 
         mvc.perform(post("/profile").session(session).param("searchableByFaculty", "false"))
                 .andExpect(flash().attributeExists("successMessage"));
@@ -101,6 +102,85 @@ class ProfilePersistenceTest {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
+    // ---------------------------------------------------------------- #43 / #48: profile validation
+
+    /** Rejected duplicate: a flash error, no 5xx, and the stored profile is untouched. */
+    @Test
+    void postingAnotherStudentsEmailIsAFormErrorNotA500() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        String seededEmail = demoStudent().getEmail();
+        String beforeName = demoStudent().getName();
+
+        mvc.perform(post("/profile").session(session)
+                        .param("name", "Renamed")
+                        .param("email", "arjun.patel@my.cityu.edu.hk"))
+                .andExpect(redirectedUrl("/profile"))
+                .andExpect(flash().attribute("errorMessage",
+                        "That e-mail is already registered to another student."));
+
+        // The test's own transaction is still open, so querying would see the rejected statement still pending
+        // in the persistence context. Clear it to read what the database actually holds.
+        entityManager.clear();
+        StudentProfile after = students.findById(idOf(seededEmail)).orElseThrow();
+        assertThat(after.getEmail()).isEqualTo(seededEmail);
+        assertThat(after.getName()).isEqualTo(beforeName);
+    }
+
+    @Test
+    void postingAFreeEmailSucceeds() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        Long id = demoStudent().getId();
+        // A real address so the change does not leak into tests that rely on the seeded demo e-mail.
+        mvc.perform(post("/profile").session(session).param("email", "ada.lovelace@cityu.edu.hk"))
+                .andExpect(redirectedUrl("/profile"))
+                .andExpect(flash().attributeExists("successMessage"));
+        entityManager.clear();
+        assertThat(students.findById(id).orElseThrow().getEmail()).isEqualTo("ada.lovelace@cityu.edu.hk");
+    }
+
+    @Test
+    void postingAMalformedEmailIsRejectedAndStoredEmailUnchanged() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        String before = demoStudent().getEmail();
+
+        mvc.perform(post("/profile").session(session).param("email", "not-an-email"))
+                .andExpect(redirectedUrl("/profile"))
+                .andExpect(flash().attribute("errorMessage", "That e-mail address is not valid: not-an-email"));
+        flushAndClear();
+
+        assertThat(demoStudent().getEmail()).isEqualTo(before);
+    }
+
+    @Test
+    void blankYearAndHoursKeepTheStoredValues() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        StudentProfile before = demoStudent();
+        int year = before.getAcademicYear();
+        int hours = before.getHoursPerWeek();
+
+        mvc.perform(post("/profile").session(session)
+                        .param("academicYear", "")
+                        .param("hoursPerWeek", "   "))
+                .andExpect(redirectedUrl("/profile"))
+                .andExpect(flash().attributeExists("successMessage"));
+        flushAndClear();
+
+        StudentProfile after = demoStudent();
+        assertThat(after.getAcademicYear()).isEqualTo(year);
+        assertThat(after.getHoursPerWeek()).isEqualTo(hours);
+    }
+
+    @Test
+    void submittedYearStillUpdatesIt() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+
+        mvc.perform(post("/profile").session(session).param("academicYear", "2"))
+                .andExpect(flash().attributeExists("successMessage"));
+        flushAndClear();
+
+        assertThat(demoStudent().getAcademicYear()).isEqualTo(2);
+    }
+
     @Test
     void demoStudentIsTheSeededStudentNotASecondCopy() throws Exception {
         // Issue #41: the switcher looked for demo.student@researchmatch.local while the seeder created
@@ -128,6 +208,10 @@ class ProfilePersistenceTest {
 
     private StudentProfile demoStudent() {
         return students.findByEmail(DemoRoleSession.DEMO_STUDENT_EMAIL).orElseThrow();
+    }
+
+    private Long idOf(String email) {
+        return students.findByEmail(email).orElseThrow().getId();
     }
 
     private void flushAndClear() {

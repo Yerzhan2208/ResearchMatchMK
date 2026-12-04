@@ -47,8 +47,7 @@
                 <p id="github-help" class="text-xs text-slate-500 mt-1">
                     Your own account. Skill imports only ever use this handle, so use one you control.
                 </p>
-            </div>
-            <div>
+            </div>            <div>
                 <label for="major" class="block text-sm font-medium text-slate-700">Major</label>
                 <input id="major" name="major" maxlength="120" th:value="${currentStudent.major}"
                        class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"/>
@@ -58,13 +57,17 @@
                     <label for="academicYear" class="block text-sm font-medium text-slate-700">Year</label>
                     <input id="academicYear" name="academicYear" type="number" min="1" max="8"
                            th:value="${currentStudent.academicYear}"
+                           aria-describedby="year-help"
                            class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"/>
+                    <p id="year-help" class="text-xs text-slate-500 mt-1">Leave blank to keep the saved value.</p>
                 </div>
                 <div>
                     <label for="hoursPerWeek" class="block text-sm font-medium text-slate-700">Hours / week</label>
                     <input id="hoursPerWeek" name="hoursPerWeek" type="number" min="1" max="168"
                            th:value="${currentStudent.hoursPerWeek}"
+                           aria-describedby="hours-help"
                            class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"/>
+                    <p id="hours-help" class="text-xs text-slate-500 mt-1">Leave blank to keep the saved value.</p>
                 </div>
             </div>
             <div class="sm:col-span-2">
