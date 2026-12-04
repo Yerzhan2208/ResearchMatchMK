@@ -232,13 +232,16 @@ class WebControllerTest {
     }
 
     @Test
-    void discoverShowsErrorWhenMatchingEngineUnavailable() throws Exception {
+    void discoverUnexpectedRuntimeErrorIsNotSwallowed() throws Exception {
+        // Issue #65: the old UnsupportedOperationException catch here papered over a programmer error as an
+        // empty feed. Nothing throws it any more, so an unexpected error must surface as a real error page.
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommendIncludingIneligible(anyLong(), any())).thenThrow(new UnsupportedOperationException("TODO (Member 2)"));
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenThrow(new IllegalStateException("boom"));
 
         mvc.perform(get("/discover"))
-                .andExpect(status().isOk())
-                .andExpect(model().attribute("feedError", "TODO (Member 2)"));
+                .andExpect(result -> assertThat(result.getResolvedException())
+                        .as("an unexpected error must not be swallowed into a friendly feed (issue #65)")
+                        .isInstanceOf(IllegalStateException.class));
     }
 
     @Test
