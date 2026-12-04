@@ -9,6 +9,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    defaults:
+      run:
+        working-directory: Source
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -20,13 +24,14 @@ jobs:
           java-version: "17"
           cache: maven
 
-      - name: Test with coverage
-        run: mvn -B clean test jacoco:report
+      # `verify` (not just `test`) so the JaCoCo 85% branch-coverage gate actually fails the build.
+      - name: Test with coverage gate
+        run: mvn -B clean verify
 
       - name: Upload JaCoCo coverage report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: jacoco-report
-          path: target/site/jacoco
+          path: Source/target/site/jacoco
           if-no-files-found: warn
