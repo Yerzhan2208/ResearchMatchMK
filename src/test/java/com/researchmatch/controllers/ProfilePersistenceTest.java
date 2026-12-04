@@ -1,6 +1,7 @@
 package com.researchmatch.controllers;
 
 import com.researchmatch.models.SkillEvidence;
+import com.researchmatch.config.DataSeeder;
 import com.researchmatch.config.ResourceNotFoundException;
 import com.researchmatch.models.StudentProfile;
 import com.researchmatch.repository.SkillEvidenceRepository;
@@ -98,6 +99,31 @@ class ProfilePersistenceTest {
     void profilePatchRejectsMissingStudent() {
         assertThatThrownBy(() -> facade.updateStudentProfile(-1L, s -> s.setMajor("CS")))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void demoStudentIsTheSeededStudentNotASecondCopy() throws Exception {
+        // Issue #41: the switcher looked for demo.student@researchmatch.local while the seeder created
+        // demo.student@cityu.edu.hk, so a second "Demo Student" appeared beside the seeded one.
+        MockHttpSession session = new MockHttpSession();
+        StudentProfile resolved = sessionScopedStudent(session);
+
+        StudentProfile seeded = demoStudent();
+        assertThat(resolved.getId()).isEqualTo(seeded.getId());
+        assertThat(resolved.getEmail()).isEqualTo(DataSeeder.DEMO_STUDENT_EMAIL);
+        assertThat(resolved.getName()).isEqualTo("Mei-Ling Ho");
+        assertThat(students.findAll()).extracting(StudentProfile::getEmail)
+                .doesNotContain("demo.student@researchmatch.local");
+        assertThat(students.findAll()).filteredOn(s -> "Demo Student".equals(s.getName())).isEmpty();
+        // A verified skill must be earned from a real lookup, never seeded as a credential.
+        assertThat(seeded.getVerifiedSkills()).isEmpty();
+    }
+
+    /** The student the demo role switcher resolves for a given HTTP session. */
+    private StudentProfile sessionScopedStudent(MockHttpSession session) throws Exception {
+        mvc.perform(get("/api/session").session(session)).andExpect(status().isOk());
+        String email = DemoRoleSession.DEMO_STUDENT_EMAIL;
+        return students.findByEmail(email).orElseThrow();
     }
 
     private StudentProfile demoStudent() {

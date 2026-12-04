@@ -27,8 +27,8 @@ import java.util.Set;
 @Component
 public class DataSeeder implements CommandLineRunner {
 
-    /** Contact e-mail the demo role switcher reuses for its own demo student. */
-    static final String DEMO_STUDENT_EMAIL = "demo.student@cityu.edu.hk";
+    /** Contact e-mail of the demo student; {@code DemoRoleSession} resolves the same student from it. */
+    public static final String DEMO_STUDENT_EMAIL = "demo.student@cityu.edu.hk";
 
     private final FacultyRepository facultyRepository;
     private final OpportunityRepository opportunityRepository;
@@ -150,12 +150,17 @@ public class DataSeeder implements CommandLineRunner {
 
     private void seedStudents() {
         studentRepository.saveAll(List.of(
-                student("Mei-Ling Ho", "mei-ling.ho@my.cityu.edu.hk", "Computer Science", 3, 12,
-                        Set.of("NLP", "Data Mining"), Set.of("Python", "SQL"), Set.of("Python"), "demo-mei-ling-ho"),
+                // The demo student (DEMO_STUDENT_EMAIL) starts with claimed skills only and no verified ones: a
+                // verified skill is evidence from a real external account, so it must be earned by importing,
+                // not seeded (issue #41). The GitHub handle stays because this seeded account is what the offline
+                // adapter fixtures are keyed on; replacing it on the profile is a normal user action.
+                student("Mei-Ling Ho", DEMO_STUDENT_EMAIL, "Computer Science", 3, 12,
+                        Set.of("NLP", "Data Mining"), Set.of("Python", "SQL"), Set.of(), "demo-mei-ling-ho"),
                 student("Arjun Patel", "arjun.patel@my.cityu.edu.hk", "Data Science", 2, 10,
                         Set.of("Machine Learning"), Set.of("Python", "Pandas"), "demo-arjun-patel"),
                 student("Sze-Wing Lau", "szewing.lau@my.cityu.edu.hk", "Computer Science", 4, 8,
-                        Set.of("Computer Vision", "Databases"), Set.of("Java", "OpenCV"), "demo-sze-wing-lau"),
+                        Set.of("Computer Vision", "Databases"), Set.of("Java", "OpenCV"), Set.of("Java"),
+                        "demo-sze-wing-lau"),
                 student("Daniel Chan", "daniel.chan@my.cityu.edu.hk", "Information Engineering", 1, 6,
                         Set.of("Human-Computer Interaction"), Set.of("Figma"), null)));
     }

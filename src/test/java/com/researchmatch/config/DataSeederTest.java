@@ -108,8 +108,20 @@ class DataSeederTest {
         @Test
         void atLeastOneSeededStudentHasVerifiedSkillEvidence() {
             // A seeded fixture with verified skills lets the demo/tests exercise the evidence scoring layer.
+            // The demo student is excluded on purpose: its verified skills must only ever come from a real
+            // external lookup, never from seeding (issue #41).
             assertThat(studentRepository.findAll())
+                    .filteredOn(student -> !DataSeeder.DEMO_STUDENT_EMAIL.equals(student.getEmail()))
                     .anySatisfy(student -> assertThat(student.getVerifiedSkills()).isNotEmpty());
+        }
+
+        @Test
+        void demoStudentIsSeededWithoutVerifiedSkills() {
+            StudentProfile demo = studentRepository.findByEmail(DataSeeder.DEMO_STUDENT_EMAIL).orElseThrow();
+            assertThat(demo.getVerifiedSkills()).isEmpty();
+            assertThat(demo.getClaimedSkills()).isNotEmpty();
+            // Privacy default survives seeding.
+            assertThat(demo.isSearchableByFaculty()).isFalse();
         }
 
         @Test

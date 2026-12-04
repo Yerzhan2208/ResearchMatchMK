@@ -1,5 +1,6 @@
 package com.researchmatch.controllers;
 
+import com.researchmatch.config.DataSeeder;
 import com.researchmatch.models.FacultyProfile;
 import com.researchmatch.models.Opportunity;
 import com.researchmatch.models.StudentProfile;
@@ -31,8 +32,17 @@ public class DemoRoleSession {
         PROFESSOR
     }
 
-    static final String DEMO_STUDENT_EMAIL = "demo.student@researchmatch.local";
-    static final String DEMO_STUDENT_NAME = "Demo Student";
+    /**
+     * E-mail of the demo student the role switcher resolves.
+     *
+     * <p>This is {@code DataSeeder}'s seeded "Mei-Ling Ho"; the seeder's own constant is the single source of
+     * truth. It used to be a separate {@code demo.student@researchmatch.local} literal, so the switcher created a
+     * second student that was not the seeded one and copied that student's GitHub handle (issue #41).
+     */
+    public static final String DEMO_STUDENT_EMAIL = DataSeeder.DEMO_STUDENT_EMAIL;
+
+    /** Fallback display name, used only when the seeder has not created the demo student. */
+    static final String DEMO_STUDENT_NAME = "Mei-Ling Ho";
 
     private final StudentRepository studentRepository;
     private final FacultyRepository facultyRepository;
@@ -87,12 +97,15 @@ public class DemoRoleSession {
 
     private StudentProfile createDemoStudent() {
         StudentProfile student = new StudentProfile();
+        // Fallback only: DataSeeder normally creates this student at startup, so this runs on an empty database.
         student.setName(DEMO_STUDENT_NAME);
         student.setEmail(DEMO_STUDENT_EMAIL);
         student.setMajor("Computer Science");
         student.setAcademicYear(3);
         student.setHoursPerWeek(10);
-        student.setGithubUsername("demo-mei-ling-ho");
+        // Deliberately no GitHub handle: an account name is evidence provenance, and the demo student must not
+        // claim a real person's account. A student sets their own on the profile page (issue #41).
+        student.setGithubUsername(null);
         // Realistic interests + claimed skills so the discovery feed produces non-zero, meaningful scores
         // (issue #20). These are the student's own claims, not verified evidence, so evidence scoring stays
         // honest — verified skills only come from a real external lookup.

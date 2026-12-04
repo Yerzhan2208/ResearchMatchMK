@@ -39,6 +39,16 @@
                        class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"/>
             </div>
             <div>
+                <label for="githubUsername" class="block text-sm font-medium text-slate-700">GitHub username</label>
+                <input id="githubUsername" name="githubUsername" maxlength="100"
+                       th:value="${currentStudent.githubUsername}"
+                       aria-describedby="github-help"
+                       class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"/>
+                <p id="github-help" class="text-xs text-slate-500 mt-1">
+                    Your own account. Skill imports only ever use this handle, so use one you control.
+                </p>
+            </div>
+            <div>
                 <label for="major" class="block text-sm font-medium text-slate-700">Major</label>
                 <input id="major" name="major" maxlength="120" th:value="${currentStudent.major}"
                        class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"/>
