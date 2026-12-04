@@ -1,9 +1,11 @@
-opencode.json
+﻿opencode.json
 
 # Maven / Java
 target/
 !.mvn/wrapper/maven-wrapper.jar
 *.jar
+# The submission artifact is committed on purpose (Release/ is a graded folder).
+!Release/*.jar
 *.class
 *.log
 
