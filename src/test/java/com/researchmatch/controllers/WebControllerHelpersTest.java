@@ -6,6 +6,7 @@ import com.researchmatch.models.FacultyProfile;
 import com.researchmatch.models.Opportunity;
 import com.researchmatch.models.StudentProfile;
 import com.researchmatch.repository.ApplicationRepository;
+import com.researchmatch.repository.StudentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ui.ExtendedModelMap;
@@ -31,7 +32,7 @@ class WebControllerHelpersTest {
     void setUp() {
         facade = mock(ResearchMatchFacade.class);
         session = mock(DemoRoleSession.class);
-        controller = new WebController(facade, session, mock(ApplicationRepository.class));
+        controller = new WebController(facade, session, mock(ApplicationRepository.class), mock(StudentRepository.class));
     }
 
     private StudentProfile student() {

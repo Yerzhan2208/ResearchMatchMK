@@ -551,7 +551,7 @@ class WebControllerTest {
 
     @Test
     void switchRoleToleratesNullRoleDirectly() {
-        WebController controller = new WebController(facade, session, applicationRepository);
+        WebController controller = new WebController(facade, session, applicationRepository, studentRepository);
         org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap attrs =
                 new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap();
         String view = controller.switchRole(null, attrs);
@@ -564,7 +564,7 @@ class WebControllerTest {
     void discoverAddsFeedEntryWhenOpportunityExists() throws Exception {
         when(session.currentStudent()).thenReturn(student());
         MatchResult match = new MatchResult(1L, 7L, 10L);
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of(match));
         when(facade.getOpportunity(10L)).thenReturn(new Opportunity(10L, 3L, "NLP", "d"));
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
@@ -580,7 +580,7 @@ class WebControllerTest {
     @Test
     void discoverSurfacesResearchMatchExceptionFromRecommend() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(anyLong(), any())).thenThrow(new InvalidRequestException("bad strategy"));
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenThrow(new InvalidRequestException("bad strategy"));
 
         mvc.perform(get("/discover"))
                 .andExpect(status().isOk())
@@ -589,7 +589,7 @@ class WebControllerTest {
 
     @Test
     void transitionToleratesNullActionDirectly() {
-        WebController controller = new WebController(facade, session, applicationRepository);
+        WebController controller = new WebController(facade, session, applicationRepository, studentRepository);
         org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap attrs =
                 new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap();
         String view = controller.transitionApplication(1L, null, attrs);
@@ -601,7 +601,7 @@ class WebControllerTest {
     @Test
     void discoverTreatsBlankStrategyAsBalanced() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(anyLong(), any())).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenReturn(List.of());
 
         mvc.perform(get("/discover").param("strategy", "   "))
                 .andExpect(status().isOk())
@@ -702,7 +702,7 @@ class WebControllerTest {
     @Test
     void discoverSurfacesApplicationsLookupFailureAs500() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of());
         when(facade.applicationsForStudent(7L)).thenThrow(new RuntimeException("db down"));
 
         mvc.perform(get("/discover"))
@@ -756,7 +756,7 @@ class WebControllerTest {
     @Test
     void discoverExposesAppliedOpportunityIds() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(anyLong(), any())).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenReturn(List.of());
         when(facade.applicationsForStudent(7L)).thenReturn(List.of(appForOpp10()));
         when(facade.getOpportunity(10L)).thenReturn(new Opportunity(10L, 3L, "NLP", "d"));
 
@@ -773,7 +773,7 @@ class WebControllerTest {
     @Test
     void discoverApplicationViewsPairTitle() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(anyLong(), any())).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenReturn(List.of());
         when(facade.applicationsForStudent(7L)).thenReturn(List.of(appForOpp10()));
         when(facade.getOpportunity(10L)).thenReturn(new Opportunity(10L, 3L, "NLP", "d"));
 
@@ -790,7 +790,7 @@ class WebControllerTest {
     @Test
     void discoverApplicationViewsFallbackTitleNull() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(anyLong(), any())).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenReturn(List.of());
         when(facade.applicationsForStudent(7L)).thenReturn(List.of(appForOpp10()));
         when(facade.getOpportunity(10L)).thenThrow(new ResourceNotFoundException("gone"));
 

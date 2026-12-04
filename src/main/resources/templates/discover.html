@@ -111,13 +111,18 @@
                 </div>
 
                 <div class="shrink-0">
-                    <button type="button" th:if="${item.match.eligible}"
+                    <span th:if="${appliedOpportunityIds.contains(item.opportunity.id)}"
+                          class="inline-flex items-center rounded-lg bg-emerald-100 px-4 py-2 text-sm font-medium text-emerald-700"
+                          aria-label="Already applied">✓ Applied</span>
+                    <button th:unless="${appliedOpportunityIds.contains(item.opportunity.id)}"
+                            th:if="${item.match.eligible}"
+                            type="button"
                             class="apply-open rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                             aria-label="Apply to this opportunity"
                             th:attr="data-opportunity-id=${item.opportunity.id},data-opportunity-title=${item.opportunity.title}">
                         Apply
                     </button>
-                    <span th:unless="${item.match.eligible}"
+                    <span th:unless="${item.match.eligible or appliedOpportunityIds.contains(item.opportunity.id)}"
                           class="rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-500">Not applicable</span>
                 </div>
             </div>
