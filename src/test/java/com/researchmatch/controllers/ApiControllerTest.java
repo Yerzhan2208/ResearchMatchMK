@@ -148,6 +148,7 @@ class ApiControllerTest {
     @Test
     void matchDelegates() throws Exception {
         MatchResult match = new MatchResult(1L, 7L, 10L);
+        when(session.currentStudent()).thenReturn(student());
         when(facade.match(7L, 10L)).thenReturn(match);
         mvc.perform(get("/api/students/7/matches/10"))
                 .andExpect(status().isOk())
@@ -207,6 +208,7 @@ class ApiControllerTest {
 
     @Test
     void applicationsListDelegates() throws Exception {
+        when(session.currentStudent()).thenReturn(student());
         when(facade.applicationsForStudent(7L)).thenReturn(List.of(new Application(1L, 7L, 10L)));
         mvc.perform(get("/api/students/7/applications"))
                 .andExpect(status().isOk())
@@ -417,7 +419,9 @@ class ApiControllerTest {
 
     @Test
     void importSkillsDelegates() throws Exception {
-        when(session.currentStudent()).thenReturn(student());
+        StudentProfile owner = student();
+        owner.setGithubUsername("octocat");
+        when(session.currentStudent()).thenReturn(owner);
         when(facade.importSkills(7L, "github", "octocat"))
                 .thenReturn(List.of(new SkillEvidence(1L, 7L, "Java", "r", "s")));
         mvc.perform(post("/api/profile/import").param("source", "github").param("handle", "octocat"))
@@ -462,8 +466,9 @@ class ApiControllerTest {
 
     @Test
     void resourceNotFoundMapsTo404() throws Exception {
-        when(facade.match(1L, 2L)).thenThrow(new ResourceNotFoundException("nope"));
-        mvc.perform(get("/api/students/1/matches/2"))
+        when(session.currentStudent()).thenReturn(student());
+        when(facade.match(7L, 2L)).thenThrow(new ResourceNotFoundException("nope"));
+        mvc.perform(get("/api/students/7/matches/2"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("nope"));
     }
