@@ -50,6 +50,7 @@ class WebControllerTest {
     void setUp() {
         facade = mock(ResearchMatchFacade.class);
         session = mock(DemoRoleSession.class);
+        studentView();
         applicationRepository = mock(ApplicationRepository.class);
         studentRepository = mock(StudentRepository.class);
         WebController controller = new WebController(facade, session, applicationRepository, studentRepository);
@@ -81,6 +82,20 @@ class WebControllerTest {
         f.setId(3L);
         f.setName("Dr. Lee");
         return f;
+    }
+
+    /** Sets the demo view for a test (issue #58: the controller now distinguishes the two views). */
+    private void setView(boolean student) {
+        when(session.isStudentView()).thenReturn(student);
+        when(session.getRole()).thenReturn(student ? DemoRoleSession.Role.STUDENT : DemoRoleSession.Role.PROFESSOR);
+    }
+
+    private void studentView() {
+        setView(true);
+    }
+
+    private void professorView() {
+        setView(false);
     }
 
     // ---------------------------------------------------------------- landing + role switch
@@ -419,6 +434,7 @@ class WebControllerTest {
 
     @Test
     void professorRendersBoardAndCandidates() throws Exception {
+        professorView();
         when(session.currentFaculty()).thenReturn(faculty());
         Opportunity op = new Opportunity(10L, 3L, "NLP", "d");
         when(facade.opportunitiesForFaculty(3L)).thenReturn(List.of(op));
@@ -435,6 +451,7 @@ class WebControllerTest {
 
     @Test
     void professorWithoutFacultyHasEmptyData() throws Exception {
+        professorView();
         when(session.currentFaculty()).thenReturn(null);
         mvc.perform(get("/professor"))
                 .andExpect(status().isOk())
@@ -444,6 +461,7 @@ class WebControllerTest {
 
     @Test
     void professorSurfacesCandidateError() throws Exception {
+        professorView();
         when(session.currentFaculty()).thenReturn(faculty());
         when(facade.opportunitiesForFaculty(3L)).thenReturn(List.of());
         when(facade.discoverCandidates(3L)).thenThrow(new ResourceNotFoundException("nope"));
@@ -455,6 +473,7 @@ class WebControllerTest {
 
     @Test
     void professorBoardSkipsNullsAndGroups() throws Exception {
+        professorView();
         when(session.currentFaculty()).thenReturn(faculty());
         Opportunity op = new Opportunity(10L, 3L, "NLP", "d");
         when(facade.opportunitiesForFaculty(3L)).thenReturn(List.of(op));
@@ -471,6 +490,7 @@ class WebControllerTest {
 
     @Test
     void professorBoardHandlesNullApplications() throws Exception {
+        professorView();
         when(session.currentFaculty()).thenReturn(faculty());
         Opportunity op = new Opportunity(10L, 3L, "NLP", "d");
         when(facade.opportunitiesForFaculty(3L)).thenReturn(List.of(op));
@@ -482,6 +502,7 @@ class WebControllerTest {
 
     @Test
     void professorBoardCarriesStudentNameAndStatement() throws Exception {
+        professorView();
         // The board used to print "Student <id>" and dropped the statement entirely, so a professor could
         // review an application knowing neither who applied nor what they wrote.
         when(session.currentFaculty()).thenReturn(faculty());
@@ -509,6 +530,7 @@ class WebControllerTest {
 
     @Test
     void boardCardFallsBackToNullNameAndTitleWhenUnresolved() throws Exception {
+        professorView();
         // A board card whose student/opportunity cannot be resolved keeps null name/title; the template
         // then falls back to the ids, so a dangling row is still identifiable instead of blanking out.
         when(session.currentFaculty()).thenReturn(faculty());
@@ -532,6 +554,7 @@ class WebControllerTest {
 
     @Test
     void professorBoardHandlesNullStudentIdWithoutLeakingRepositoryLookup() throws Exception {
+        professorView();
         when(session.currentFaculty()).thenReturn(faculty());
         Opportunity op = new Opportunity(10L, 3L, "NLP", "d");
         when(facade.opportunitiesForFaculty(3L)).thenReturn(List.of(op));
@@ -694,6 +717,7 @@ class WebControllerTest {
 
     @Test
     void professorHandlesNullOpportunitiesList() throws Exception {
+        professorView();
         when(session.currentFaculty()).thenReturn(faculty());
         when(facade.opportunitiesForFaculty(3L)).thenReturn(null);
         when(facade.discoverCandidates(3L)).thenReturn(List.of());
@@ -705,6 +729,7 @@ class WebControllerTest {
 
     @Test
     void professorBoardSkipsNullAndIdlessOpportunities() throws Exception {
+        professorView();
         when(session.currentFaculty()).thenReturn(faculty());
         Opportunity valid = new Opportunity(10L, 3L, "NLP", "d");
         Opportunity noId = new Opportunity();
@@ -717,6 +742,7 @@ class WebControllerTest {
 
     @Test
     void professorBoardSkipsApplicationWithNullStatus() throws Exception {
+        professorView();
         when(session.currentFaculty()).thenReturn(faculty());
         Opportunity op = new Opportunity(10L, 3L, "NLP", "d");
         when(facade.opportunitiesForFaculty(3L)).thenReturn(List.of(op));
@@ -839,6 +865,7 @@ class WebControllerTest {
 
     @Test
     void professorSurfacesOpportunitiesLookupFailureAs500() throws Exception {
+        professorView();
         when(session.currentFaculty()).thenReturn(faculty());
         when(facade.opportunitiesForFaculty(3L)).thenThrow(new RuntimeException("boom"));
 
@@ -933,6 +960,7 @@ class WebControllerTest {
 
     @Test
     void professorFilterParamNarrowsCandidates() throws Exception {
+        professorView();
         StudentProfile ada = student();
         StudentProfile bob = new StudentProfile();
         bob.setId(8L);
@@ -956,6 +984,7 @@ class WebControllerTest {
 
     @Test
     void professorBlankQueryReturnsAllCandidates() throws Exception {
+        professorView();
         StudentProfile ada = student();
         StudentProfile bob = new StudentProfile();
         bob.setId(8L);
