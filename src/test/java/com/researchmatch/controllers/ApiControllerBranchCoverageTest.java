@@ -43,6 +43,7 @@ class ApiControllerBranchCoverageTest {
     @Test
     void createOpportunity_nullRequestDirectCallHitsGuard() {
         // Spring rejects an empty/null JSON body before the method body; call directly to cover the guard.
+        when(session.getRole()).thenReturn(DemoRoleSession.Role.PROFESSOR);
         ApiController controller = new ApiController(mock(ResearchMatchFacade.class), session);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.createOpportunity(null))
                 .isInstanceOf(com.researchmatch.config.InvalidRequestException.class)
