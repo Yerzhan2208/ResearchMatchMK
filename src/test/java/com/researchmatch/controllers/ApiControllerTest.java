@@ -95,6 +95,13 @@ class ApiControllerTest {
         mvc.perform(post("/api/session/role").param("role", "wizard"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
+        mvc.perform(post("/api/session/role").param("role", " "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+        mvc.perform(post("/api/session/role"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+        org.mockito.Mockito.verifyNoInteractions(session);
     }
 
     // ---------------------------------------------------------------- discover + match
@@ -240,6 +247,22 @@ class ApiControllerTest {
     }
 
     @Test
+    void applyWithNullRequestDirectlyThrowsInvalidRequest() {
+        when(session.currentStudent()).thenReturn(student());
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> new ApiController(facade, session).apply(null))
+                .isInstanceOf(InvalidRequestException.class);
+    }
+
+    @Test
+    void createOpportunityWithNullRequestDirectlyThrowsInvalidRequest() {
+        when(session.currentFaculty()).thenReturn(faculty());
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> new ApiController(facade, session).createOpportunity(null))
+                .isInstanceOf(InvalidRequestException.class);
+    }
+
+    @Test
     void transitionIllegalStateIsBadRequest() throws Exception {
         when(facade.shortlist(2L)).thenThrow(new com.researchmatch.config.IllegalStateTransitionException("no"));
         mvc.perform(post("/api/applications/2/transition").param("action", "shortlist"))
@@ -293,6 +316,48 @@ class ApiControllerTest {
     }
 
     @Test
+    void applyWithExplicitNullOpportunityIdIsBadRequest() throws Exception {
+        when(session.currentStudent()).thenReturn(student());
+        mvc.perform(post("/api/applications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"opportunityId\":null,\"statement\":\"x\"}"))
+                .andExpect(status().isBadRequest());
+        verify(facade, never()).submitApplication(anyLong(), anyLong(), anyString());
+    }
+
+    @Test
+    void applyWithMalformedJsonBodyIsBadRequest() throws Exception {
+        when(session.currentStudent()).thenReturn(student());
+        mvc.perform(post("/api/applications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"opportunityId\":"))
+                .andExpect(status().isBadRequest());
+        verify(facade, never()).submitApplication(anyLong(), anyLong(), anyString());
+    }
+
+    @Test
+    void createOpportunityWithMalformedJsonBodyIsBadRequest() throws Exception {
+        when(session.currentFaculty()).thenReturn(faculty());
+        mvc.perform(post("/api/opportunities")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{"))
+                .andExpect(status().isBadRequest());
+        verify(facade, never()).saveOpportunity(any());
+    }
+
+    @Test
+    void matchWithNonNumericPathVariableIsBadRequest() throws Exception {
+        mvc.perform(get("/api/students/abc/matches/10"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void transitionWithNonNumericIdIsBadRequest() throws Exception {
+        mvc.perform(post("/api/applications/abc/transition").param("action", "shortlist"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void createOpportunityWithNullSkillListsIsAccepted() throws Exception {
         when(session.currentFaculty()).thenReturn(faculty());
         Opportunity saved = new Opportunity(11L, 3L, "NLP", "d");
@@ -309,7 +374,12 @@ class ApiControllerTest {
     @Test
     void opportunitiesAndCandidatesDelegate() throws Exception {
         when(facade.opportunitiesForFaculty(3L)).thenReturn(List.of(new Opportunity(10L, 3L, "t", "d")));
-        when(facade.discoverCandidates(3L)).thenReturn(List.of(student()));
+        when(session.getRole()).thenReturn(DemoRoleSession.Role.PROFESSOR);
+        when(session.currentFaculty()).thenReturn(faculty());
+        StudentProfile optedIn = student();
+        org.assertj.core.api.Assertions.assertThat(optedIn.isSearchableByFaculty()).isFalse();
+        optedIn.setSearchableByFaculty(true);
+        when(facade.discoverCandidates(3L)).thenReturn(List.of(optedIn));
 
         mvc.perform(get("/api/faculties/3/opportunities"))
                 .andExpect(status().isOk())
@@ -317,6 +387,16 @@ class ApiControllerTest {
         mvc.perform(get("/api/faculties/3/candidates"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(7));
+    }
+
+    @Test
+    void candidatesRequireProfessorRoleAndMatchingFaculty() throws Exception {
+        when(session.getRole()).thenReturn(DemoRoleSession.Role.STUDENT, DemoRoleSession.Role.PROFESSOR);
+        when(session.currentFaculty()).thenReturn(faculty(), null);
+        mvc.perform(get("/api/faculties/3/candidates")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/faculties/4/candidates")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/faculties/3/candidates")).andExpect(status().isNotFound());
+        org.mockito.Mockito.verifyNoInteractions(facade);
     }
 
     // ---------------------------------------------------------------- profile + import

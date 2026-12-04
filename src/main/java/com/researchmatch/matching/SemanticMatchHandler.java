@@ -27,7 +27,11 @@ public class SemanticMatchHandler extends AbstractMatchLayerHandler {
 
     public static final String LAYER = "semantic";
 
-    static final double DEFAULT_SEMANTIC_WEIGHT = 0.30;
+    /**
+     * Default semantic weight, kept for tests and documentation. The authoritative pairing/validation lives
+     * in {@link ScoringWeights}; the semantic contribution is {@code similarity * semanticWeight}.
+     */
+    static final double DEFAULT_SEMANTIC_WEIGHT = ScoringWeights.DEFAULT_SEMANTIC_WEIGHT;
 
     private final SystemConfigManager config;
     private final SemanticSimilarity similarity;
@@ -61,7 +65,7 @@ public class SemanticMatchHandler extends AbstractMatchLayerHandler {
         String opportunityText = opportunityText(context.getOpportunity());
 
         double similarityScore = similarity.similarity(studentText, opportunityText);
-        double weight = config.getDouble(SystemConfigManager.KEY_SEMANTIC_WEIGHT, DEFAULT_SEMANTIC_WEIGHT);
+        double weight = ScoringWeights.resolve(config).semanticWeight;
         double contribution = similarityScore * weight;
 
         context.addScore(layerName(), contribution);
@@ -88,6 +92,10 @@ public class SemanticMatchHandler extends AbstractMatchLayerHandler {
         StringBuilder sb = new StringBuilder();
         appendText(sb, opportunity.getTitle());
         appendText(sb, opportunity.getDescription());
+        // Include the structured skill requirements so skill-name interests (e.g. "Machine Learning",
+        // "Human-Computer Interaction") overlap with the opportunity even when the prose never names them.
+        appendAll(sb, opportunity.getRequiredSkills());
+        appendAll(sb, opportunity.getPreferredSkills());
         return sb.toString();
     }
 
