@@ -19,8 +19,11 @@ import java.util.Set;
  * </ul>
  *
  * <p>The raw similarity comes from an injected {@link SemanticSimilarity} strategy (TF-IDF by default). The
- * similarity in {@code [0, 1]} is scaled by {@link SystemConfigManager#KEY_SEMANTIC_WEIGHT} and added via
- * {@link MatchContext#addScore(String, double)}.
+ * similarity in {@code [0, 1]} is a tie-break signal: it is scaled by
+ * {@link SystemConfigManager#KEY_SEMANTIC_WEIGHT} and {@link ScoringWeights#TIE_BREAK} and added via
+ * {@link MatchContext#addScore(String, double)}. When the opportunity lists no skills, there is no requirement
+ * coverage to measure, so the similarity also stands in for coverage under
+ * {@link ScoringWeights#COVERAGE_LAYER}.
  */
 @Component
 public class SemanticMatchHandler extends AbstractMatchLayerHandler {
@@ -29,7 +32,7 @@ public class SemanticMatchHandler extends AbstractMatchLayerHandler {
 
     /**
      * Default semantic weight, kept for tests and documentation. The authoritative pairing/validation lives
-     * in {@link ScoringWeights}; the semantic contribution is {@code similarity * semanticWeight}.
+     * in {@link ScoringWeights}; the semantic contribution is {@code similarity * semanticWeight * TIE_BREAK}.
      */
     static final double DEFAULT_SEMANTIC_WEIGHT = ScoringWeights.DEFAULT_SEMANTIC_WEIGHT;
 
@@ -66,9 +69,12 @@ public class SemanticMatchHandler extends AbstractMatchLayerHandler {
 
         double similarityScore = similarity.similarity(studentText, opportunityText);
         double weight = ScoringWeights.resolve(config).semanticWeight;
-        double contribution = similarityScore * weight;
+        double contribution = similarityScore * weight * ScoringWeights.TIE_BREAK;
 
         context.addScore(layerName(), contribution);
+        if (!EvidenceScoreHandler.hasSkillRequirements(context.getOpportunity())) {
+            context.addScore(ScoringWeights.COVERAGE_LAYER, (1.0 - ScoringWeights.TIE_BREAK) * similarityScore);
+        }
         return MatchLayerHandler.LayerResult.CONTINUE;
     }
 

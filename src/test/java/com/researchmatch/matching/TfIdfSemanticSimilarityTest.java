@@ -174,7 +174,7 @@ class TfIdfSemanticSimilarityTest {
         SemanticMatchHandler handler = new SemanticMatchHandler(fixed, mocked);
         MatchContext context = new MatchContext(student, opportunity);
         assertThat(handler.evaluate(context)).isEqualTo(MatchLayerHandler.LayerResult.CONTINUE);
-        assertThat(context.getLayerScores().get(SemanticMatchHandler.LAYER)).isCloseTo(0.5 * weight,
+        assertThat(context.getLayerScores().get(SemanticMatchHandler.LAYER)).isCloseTo(0.5 * weight * ScoringWeights.TIE_BREAK,
                 org.assertj.core.data.Offset.offset(1e-9));
     }
 

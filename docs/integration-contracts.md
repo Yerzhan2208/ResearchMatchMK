@@ -74,17 +74,30 @@ Resolution order: built-in defaults → `src/main/resources/system-config.json` 
 
 ### Scoring model (Member 2)
 
-`totalScore` is a normalised weighted sum of the two scoring layers, so it stays in `[0, 1]`:
+`totalScore` is anchored to **requirement coverage** (issue #46), with semantic similarity and verified
+evidence as a small tie-break signal. It stays in `[0, 1]`:
 
 ```
-totalScore = semanticWeight * semanticScore_norm + evidenceWeight * evidenceScore_norm
+coverage   = REQUIRED_SHARE * requiredMet / requiredCount + PREFERRED_SHARE * preferredMet / preferredCount
+signal     = semanticWeight * semanticScore_norm + evidenceWeight * evidenceScore_norm
+totalScore = (1 - TIE_BREAK) * coverage + TIE_BREAK * signal
 ```
 
+- Constants (in `matching/ScoringWeights`): `TIE_BREAK = 0.10`, `REQUIRED_SHARE = 0.75`,
+  `PREFERRED_SHARE = 0.25`.
+- A skill is **met** when the student has it as a claimed or verified skill (case-insensitive, trimmed). A
+  skill listed as both required and preferred counts as required only. When an opportunity lists only one
+  kind, that kind carries the whole coverage weight.
+- `EvidenceScoreHandler` records `"coverage"` = `(1 - TIE_BREAK) * coverage`. When the opportunity lists **no**
+  skills, `SemanticMatchHandler` records `"coverage"` = `(1 - TIE_BREAK) * similarity` instead.
 - `semanticScore_norm = similarity ∈ [0, 1]` — `SemanticMatchHandler` contribution
-  `similarity * semanticWeight`.
+  `similarity * semanticWeight * TIE_BREAK` under `"semantic"`.
 - `evidenceScore_norm = min(verifiedMatches * BONUS_PER_VERIFIED_SKILL, MAX_BONUS) / MAX_BONUS ∈ [0, 1]` —
-  `EvidenceScoreHandler` contribution `normalized * evidenceWeight`. The `2.0`-per-skill / `10.0`-cap scale is
-  preserved; only the contribution is normalised.
+  `EvidenceScoreHandler` contribution `normalized * evidenceWeight * TIE_BREAK` under `"evidence"`. The
+  `2.0`-per-skill / `10.0`-cap scale is preserved.
+- Meaning of the displayed score: meeting every listed skill gives at least `90 %`; meeting none gives at most
+  `10 %` (only the tie-break signal). The discovery feed also shows "Meets X of Y skill requirements"
+  (`OpportunityMatchView#requirementsMet()` / `#requirementsTotal()`).
 - Weights are resolved and validated by `matching/ScoringWeights`: both must be **non-negative** and sum to
   `1.0` (tolerance `1e-9`). Invalid configuration logs a warning and falls back to `0.70 / 0.30`.
 - Eligibility is a **hard filter**, not a score component — there is deliberately no base eligibility bonus.
@@ -195,7 +208,7 @@ public abstract class AbstractMatchLayerHandler implements MatchLayerHandler {
 | --- | --- |
 | `EligibilityFilterHandler` | `"eligibility"` |
 | `SemanticMatchHandler` | `"semantic"` |
-| `EvidenceScoreHandler` | `"evidence"` |
+| `EvidenceScoreHandler` | `"evidence"` (also records `"coverage"`; see Scoring model) |
 | `ExplanationHandler` | `"explanation"` |
 
 `MatchingEngine` must assemble them in that order and call `head.handle(context, null)`.
@@ -542,6 +555,7 @@ Circular dependency risk: none. `models`/`repository` ← everyone; `matching` �
 | adapters-1 | Offline mode narrowed to a curated fixture map: unknown handles/author ids return empty instead of hash-derived fabricated evidence; added `ResearchDataAdapter.OFFLINE_SNIPPET_PREFIX` / `FIXTURE_SOURCE_PREFIX` and `ImportedEvidence#isSampleData()` so sample data is visibly labelled; fixture keys aligned with `DataSeeder` (seeded students + Prof. Wei Chan's OpenAlex id, areas mirrored) and unused invented ids dropped. **`ResearchMatchFacade#importSkills` no longer promotes sample-data rows into `verifiedSkills`** (Member 4's file, changed with the group's agreement that fixture data must not become a verified credential) | Member 3, **pending group ratification** |
 | scoring-1 | Normalised scoring (issues #19, #20): `totalScore = semanticWeight*semantic + evidenceWeight*evidence` with both components in `[0,1]`. `matching.semanticWeight` default raised `0.30 → 0.70`; new key `matching.evidenceWeight` (default `0.30`); evidence bonus normalised by `MAX_BONUS` (keeps `2.0`/`10.0` scale and cap). New `matching/ScoringWeights` validates both weights (non-negative, sum `1.0`) with fallback + warning. No API signature changed. | Member 1 (config) + Member 4 (demo/UI), approved by user |
 | access-1 | Faculty-only transitions (issue #38): `ResearchMatchFacade`'s four transition methods gained an acting-faculty parameter — `shortlist` / `scheduleInterview` / `accept` / `reject` `(Long applicationId, Long actingFacultyId)` — and now throw the new `config/AccessDeniedException` (HTTP 403) unless that professor owns the application's opportunity (by `Opportunity.facultyId`). New `ResearchMatchFacade#ownsApplication(Long, Long)`. A `null` faculty id (student session) is denied. `RecruitmentPipeline` is **unchanged**. | Member 4 (controllers), **pending group ratification** |
+| scoring-2 | Coverage-anchored score (issue #46): `totalScore = 0.90*coverage + 0.10*(semanticWeight*semantic + evidenceWeight*evidence)`; coverage weighs required `0.75` / preferred `0.25`, falls back to semantic similarity when no skills are listed. New layer key `"coverage"`; new constants in `matching/ScoringWeights`. Added `OpportunityMatchView#requirementsMet()` / `#requirementsTotal()` and a "Meets X of Y skill requirements" line in `discover.html` (Member 4's files). No config keys or existing signatures changed. | Member 2 + Member 4 (view/UI), approved by user |
 
 ---
 

@@ -43,9 +43,11 @@ class SemanticMatchHandlerTest {
         return context.getLayerScores().get(SemanticMatchHandler.LAYER);
     }
 
+    /** Largest possible semantic contribution: the semantic weight inside the tie-break share. */
     private static double weight() {
         return SystemConfigManager.getInstance()
-                .getDouble(SystemConfigManager.KEY_SEMANTIC_WEIGHT, SemanticMatchHandler.DEFAULT_SEMANTIC_WEIGHT);
+                .getDouble(SystemConfigManager.KEY_SEMANTIC_WEIGHT, SemanticMatchHandler.DEFAULT_SEMANTIC_WEIGHT)
+                * ScoringWeights.TIE_BREAK;
     }
 
     // ---------------------------------------------------------------- normal matches
@@ -174,8 +176,8 @@ class SemanticMatchHandlerTest {
         double highContribution = semanticScoreWithWeight(student, opportunity, highWeight);
 
         // Same text ⇒ same raw similarity; only the configured weight changes the contribution.
-        assertThat(lowContribution).isBetween(0.0, lowWeight);
-        assertThat(highContribution).isBetween(0.0, highWeight);
+        assertThat(lowContribution).isBetween(0.0, lowWeight * ScoringWeights.TIE_BREAK);
+        assertThat(highContribution).isBetween(0.0, highWeight * ScoringWeights.TIE_BREAK);
         assertThat(highContribution).isGreaterThan(lowContribution);
         assertThat(highContribution).isCloseTo(
                 lowContribution * (highWeight / lowWeight),
@@ -201,7 +203,31 @@ class SemanticMatchHandlerTest {
                 student(Set.of("java"), Set.of(), Set.of()),
                 opportunity("java", "java"));
 
-        assertThat(context.getTotalScore()).isEqualTo(semanticScore(context));
+        // No listed skills ⇒ the similarity also stands in for coverage, and both feed the total.
+        double coverage = context.getLayerScores().get(ScoringWeights.COVERAGE_LAYER);
+        assertThat(context.getTotalScore()).isCloseTo(semanticScore(context) + coverage,
+                org.assertj.core.data.Offset.offset(1e-9));
+    }
+
+    @Test
+    void opportunityWithoutSkillsUsesSimilarityAsCoverage() {
+        MatchContext context = evaluate(
+                student(Set.of("java spring"), Set.of(), Set.of()),
+                opportunity("java spring", ""));
+
+        // Identical text ⇒ similarity 1.0 ⇒ coverage contribution (1 - TIE_BREAK).
+        assertThat(context.getLayerScores().get(ScoringWeights.COVERAGE_LAYER))
+                .isCloseTo(1.0 - ScoringWeights.TIE_BREAK, org.assertj.core.data.Offset.offset(1e-9));
+    }
+
+    @Test
+    void opportunityWithSkillsLeavesCoverageToTheEvidenceLayer() {
+        Opportunity withSkills = opportunity("java spring", "");
+        withSkills.setPreferredSkills(Set.of("Java"));
+
+        MatchContext context = evaluate(student(Set.of("java spring"), Set.of(), Set.of()), withSkills);
+
+        assertThat(context.getLayerScores()).doesNotContainKey(ScoringWeights.COVERAGE_LAYER);
     }
 
     // ---------------------------------------------------------------- structured skills & synonyms
