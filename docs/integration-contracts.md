@@ -42,6 +42,7 @@ controllers/ResearchMatchFacade          (Member 4, Facade)
 | `DuplicateEntityException` | `config` | Unique constraint (e-mail). |
 | `InvalidRequestException` | `config` | Bad input (blank, out of range, unknown enum/strategy). |
 | `IllegalStateTransitionException` | `config` | Disallowed recruitment move. |
+| `AccessDeniedException` | `config` | The actor may not perform this operation on this resource (HTTP 403). |
 | `SystemConfigManager` | `repository` | **Singleton.** Use `SystemConfigManager.getInstance()` or inject the bean; both are the same object. |
 
 ### SystemConfigManager
@@ -431,10 +432,11 @@ List<MatchResult> recommend(Long studentId, String strategyName);
 Application submitApplication(Long studentId, Long opportunityId, String statement);
 List<Application> applicationsForStudent(Long studentId);
 List<StudentProfile> discoverCandidates(Long facultyId); // MUST exclude searchableByFaculty == false
-Application shortlist(Long applicationId);
-Application scheduleInterview(Long applicationId);
-Application accept(Long applicationId);
-Application reject(Long applicationId);
+Application shortlist(Long applicationId, Long actingFacultyId);
+Application scheduleInterview(Long applicationId, Long actingFacultyId);
+Application accept(Long applicationId, Long actingFacultyId);
+Application reject(Long applicationId, Long actingFacultyId);
+boolean ownsApplication(Long applicationId, Long actingFacultyId);
 // helpers
 List<String> importSources();                            // ["github", "openalex"]
 ```
@@ -539,6 +541,7 @@ Circular dependency risk: none. `models`/`repository` ← everyone; `matching` �
 | schema-1 | Added `Opportunity.minAcademicYear` (default `1`, 4-arg constructor preserved) + `OpportunityBuilder.minAcademicYear(Integer)`; documented `StudentProfile.academicYear` (1–4) and the Layer 1 eligibility rule | Member 1 |
 | adapters-1 | Offline mode narrowed to a curated fixture map: unknown handles/author ids return empty instead of hash-derived fabricated evidence; added `ResearchDataAdapter.OFFLINE_SNIPPET_PREFIX` / `FIXTURE_SOURCE_PREFIX` and `ImportedEvidence#isSampleData()` so sample data is visibly labelled; fixture keys aligned with `DataSeeder` (seeded students + Prof. Wei Chan's OpenAlex id, areas mirrored) and unused invented ids dropped. **`ResearchMatchFacade#importSkills` no longer promotes sample-data rows into `verifiedSkills`** (Member 4's file, changed with the group's agreement that fixture data must not become a verified credential) | Member 3, **pending group ratification** |
 | scoring-1 | Normalised scoring (issues #19, #20): `totalScore = semanticWeight*semantic + evidenceWeight*evidence` with both components in `[0,1]`. `matching.semanticWeight` default raised `0.30 → 0.70`; new key `matching.evidenceWeight` (default `0.30`); evidence bonus normalised by `MAX_BONUS` (keeps `2.0`/`10.0` scale and cap). New `matching/ScoringWeights` validates both weights (non-negative, sum `1.0`) with fallback + warning. No API signature changed. | Member 1 (config) + Member 4 (demo/UI), approved by user |
+| access-1 | Faculty-only transitions (issue #38): `ResearchMatchFacade`'s four transition methods gained an acting-faculty parameter — `shortlist` / `scheduleInterview` / `accept` / `reject` `(Long applicationId, Long actingFacultyId)` — and now throw the new `config/AccessDeniedException` (HTTP 403) unless that professor owns the application's opportunity (by `Opportunity.facultyId`). New `ResearchMatchFacade#ownsApplication(Long, Long)`. A `null` faculty id (student session) is denied. `RecruitmentPipeline` is **unchanged**. | Member 4 (controllers), **pending group ratification** |
 
 ---
 
