@@ -40,6 +40,8 @@ class ApiControllerTest {
     void setUp() {
         facade = mock(ResearchMatchFacade.class);
         session = mock(DemoRoleSession.class);
+        // Issue #58: the apply/import endpoints are student-only; these tests exercise the student view.
+        when(session.isStudentView()).thenReturn(true);
         mvc = MockMvcBuilders.standaloneSetup(new ApiController(facade, session)).build();
     }
 

@@ -62,6 +62,19 @@ public class ApiController {
         return student;
     }
 
+    /**
+     * 403 unless the session is in the student's view (issue #58).
+     *
+     * <p>{@code currentStudent()} resolves for any role, so every student-side <em>write</em> must check the
+     * role itself: the professor view is for hiring, not for acting as the student.
+     */
+    private void requireStudentView() {
+        if (!session.isStudentView()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Switch to the student view to change a student profile or apply.");
+        }
+    }
+
     /** 403 for a path student id that is not the session's own; the caller may only read their own rows. */
     private static ResponseStatusException forbiddenStudent(Long requestedId) {
         return new ResponseStatusException(HttpStatus.FORBIDDEN,
@@ -128,6 +141,9 @@ public class ApiController {
 
     @PostMapping("/applications")
     public ResponseEntity<Application> apply(@RequestBody ApplyRequest request) {
+        // Issue #58: applying is a student action. The professor view used to be able to apply *as* the demo
+        // student, because only the role check below the transition endpoint existed.
+        requireStudentView();
         StudentProfile student = session.currentStudent();
         if (student == null) {
             throw new com.researchmatch.config.ResourceNotFoundException("No demo student available");
@@ -240,6 +256,8 @@ public class ApiController {
     @PostMapping("/profile/import")
     public List<SkillEvidence> importSkills(@RequestParam(value = "source", required = false) String source,
                                             @RequestParam(value = "handle", required = false) String handle) {
+        // Issue #58: only the student's own view may write to the student's profile.
+        requireStudentView();
         StudentProfile student = session.currentStudent();
         if (student == null) {
             throw new com.researchmatch.config.ResourceNotFoundException("No demo student available");
