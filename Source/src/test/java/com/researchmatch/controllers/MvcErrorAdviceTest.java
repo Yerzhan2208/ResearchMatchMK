@@ -1,5 +1,6 @@
 package com.researchmatch.controllers;
 
+import com.researchmatch.config.AccessDeniedException;
 import com.researchmatch.config.DuplicateEntityException;
 import com.researchmatch.config.IllegalStateTransitionException;
 import com.researchmatch.config.InvalidRequestException;
@@ -21,6 +22,16 @@ class MvcErrorAdviceTest {
         assertThat(mav.getStatus().value()).isEqualTo(404);
         assertThat(mav.getModel().get("message")).isEqualTo("missing");
         assertThat(mav.getModel().get("status")).isEqualTo(404);
+    }
+
+    @Test
+    void forbiddenRenders403ErrorView() {
+        ModelAndView mav = advice.handleForbidden(new AccessDeniedException("not your application"));
+
+        assertThat(mav.getViewName()).isEqualTo("error");
+        assertThat(mav.getStatus().value()).isEqualTo(403);
+        assertThat(mav.getModel().get("message")).isEqualTo("not your application");
+        assertThat(mav.getModel().get("status")).isEqualTo(403);
     }
 
     @Test
