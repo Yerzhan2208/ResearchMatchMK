@@ -602,6 +602,44 @@ class ResearchMatchFacadeTest {
         assertThat(facade.saveStudent(max).getHoursPerWeek()).isEqualTo(ResearchMatchFacade.MAX_HOURS_PER_WEEK);
     }
 
+    // ---------------------------------------------------------------- issue #60: academic year bounds
+
+    @Test
+    void saveStudentAcceptsAcademicYearBoundaries() {
+        StudentProfile first = student();
+        first.setAcademicYear(StudentProfile.MIN_ACADEMIC_YEAR);
+        StudentProfile last = student();
+        last.setAcademicYear(StudentProfile.MAX_ACADEMIC_YEAR);
+        when(studentRepository.findByEmail("ada@example.com")).thenReturn(Optional.empty());
+        when(studentRepository.save(any(StudentProfile.class))).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(facade.saveStudent(first).getAcademicYear()).isEqualTo(StudentProfile.MIN_ACADEMIC_YEAR);
+        assertThat(facade.saveStudent(last).getAcademicYear()).isEqualTo(StudentProfile.MAX_ACADEMIC_YEAR);
+    }
+
+    @Test
+    void saveStudentAcceptsMissingAcademicYear() {
+        StudentProfile unknownYear = student();
+        unknownYear.setAcademicYear(null);
+        when(studentRepository.findByEmail("ada@example.com")).thenReturn(Optional.empty());
+        when(studentRepository.save(any(StudentProfile.class))).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(facade.saveStudent(unknownYear).getAcademicYear()).isNull();
+    }
+
+    @Test
+    void saveStudentRejectsAcademicYearOutOfRange() {
+        when(studentRepository.findByEmail("ada@example.com")).thenReturn(Optional.empty());
+        for (int year : new int[] {0, -5, StudentProfile.MAX_ACADEMIC_YEAR + 1, 8}) {
+            StudentProfile profile = student();
+            profile.setAcademicYear(year);
+            assertThatThrownBy(() -> facade.saveStudent(profile))
+                    .as("academic year %s must be rejected", year)
+                    .isInstanceOf(InvalidRequestException.class)
+                    .hasMessageContaining("academicYear");
+        }
+    }
+
     @Test
     void saveStudentRejectsDuplicateEmailForNewStudentWithNullId() {
         StudentProfile incoming = student();

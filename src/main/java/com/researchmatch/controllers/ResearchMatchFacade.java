@@ -107,7 +107,7 @@ public class ResearchMatchFacade {
      * Persists a student. New students always default to {@code searchableByFaculty = false}; only an
      * explicit {@link StudentProfile#setSearchableByFaculty(boolean)} by the student may change that.
      *
-     * @throws InvalidRequestException   if name/email are blank or hours are out of range
+     * @throws InvalidRequestException   if name/email are blank or hours/academic year are out of range
      * @throws DuplicateEntityException if the e-mail already belongs to a different student
      */
     public StudentProfile saveStudent(StudentProfile student) {
@@ -123,6 +123,14 @@ public class ResearchMatchFacade {
         Integer hours = student.getHoursPerWeek();
         if (hours != null && (hours <= 0 || hours > MAX_HOURS_PER_WEEK)) {
             throw new InvalidRequestException("hoursPerWeek must be between 1 and " + MAX_HOURS_PER_WEEK);
+        }
+        // Same range the model declares and OpportunityBuilder enforces for minAcademicYear (issue #60).
+        // A nonsense year silently changes eligibility in EligibilityFilterHandler, so reject it here.
+        Integer year = student.getAcademicYear();
+        if (year != null
+                && (year < StudentProfile.MIN_ACADEMIC_YEAR || year > StudentProfile.MAX_ACADEMIC_YEAR)) {
+            throw new InvalidRequestException("academicYear must be between "
+                    + StudentProfile.MIN_ACADEMIC_YEAR + " and " + StudentProfile.MAX_ACADEMIC_YEAR);
         }
         studentRepository.findByEmail(student.getEmail().trim()).ifPresent(existing -> {
             if (student.getId() == null || !existing.getId().equals(student.getId())) {
