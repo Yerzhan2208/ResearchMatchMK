@@ -161,6 +161,11 @@ public class WebController {
     public String apply(@RequestParam(value = "opportunityId", required = false) Long opportunityId,
                         @RequestParam(value = "statement", required = false) String statement,
                         RedirectAttributes redirect) {
+        if (!session.isStudentView()) {
+            // Issue #58: applying is a student action; the professor view must not apply as the student.
+            redirect.addFlashAttribute("errorMessage", "Switch to the student view to apply to an opportunity.");
+            return "redirect:/professor";
+        }
         StudentProfile student = session.currentStudent();
         if (student == null) {
             redirect.addFlashAttribute("errorMessage", "No demo student is available to apply.");
@@ -215,6 +220,11 @@ public class WebController {
                               Boolean searchableByFaculty,
                               @RequestParam Map<String, String> submittedFields,
                               RedirectAttributes redirect) {
+        if (!session.isStudentView()) {
+            // Issue #58: the stored profile belongs to the student; the professor view must not rewrite it.
+            redirect.addFlashAttribute("errorMessage", "Switch to the student view to edit a profile.");
+            return "redirect:/professor";
+        }
         StudentProfile existing = session.currentStudent();
         if (existing == null) {
             redirect.addFlashAttribute("errorMessage", "No demo student is available to edit.");
@@ -274,6 +284,12 @@ public class WebController {
     @PostMapping("/profile/import")
     public String importSkills(@RequestParam(value = "source", required = false) String source,
                                RedirectAttributes redirect) {
+        if (!session.isStudentView()) {
+            // Issue #58: skills belong to the student; the professor view must not import on their behalf.
+            redirect.addFlashAttribute("errorMessage",
+                    "Switch to the student view to import skills into a profile.");
+            return "redirect:/professor";
+        }
         StudentProfile student = session.currentStudent();
         if (student == null) {
             redirect.addFlashAttribute("errorMessage", "No demo student is available for import.");
