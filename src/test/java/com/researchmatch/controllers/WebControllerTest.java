@@ -10,13 +10,16 @@ import com.researchmatch.models.Opportunity;
 import com.researchmatch.models.SkillEvidence;
 import com.researchmatch.models.StudentProfile;
 import com.researchmatch.repository.ApplicationRepository;
+import com.researchmatch.repository.StudentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.view.InternalResourceViewResolver;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,6 +43,7 @@ class WebControllerTest {
     private ResearchMatchFacade facade;
     private DemoRoleSession session;
     private ApplicationRepository applicationRepository;
+    private StudentRepository studentRepository;
     private MockMvc mvc;
 
     @BeforeEach
@@ -47,7 +51,8 @@ class WebControllerTest {
         facade = mock(ResearchMatchFacade.class);
         session = mock(DemoRoleSession.class);
         applicationRepository = mock(ApplicationRepository.class);
-        WebController controller = new WebController(facade, session, applicationRepository);
+        studentRepository = mock(StudentRepository.class);
+        WebController controller = new WebController(facade, session, applicationRepository, studentRepository);
         InternalResourceViewResolver resolver = new InternalResourceViewResolver();
         resolver.setPrefix("/templates/");
         resolver.setSuffix(".html");
@@ -112,13 +117,39 @@ class WebControllerTest {
     // ---------------------------------------------------------------- discover
 
     @Test
+    void discoverShowsIneligibleOpportunityWithItsReason() throws Exception {
+        // Regression: an ineligible opportunity used to vanish from the feed entirely, so publishing one
+        // looked like a silent failure. It must appear, marked ineligible, with the reason.
+        when(session.currentStudent()).thenReturn(student());
+        MatchResult rejected = new MatchResult(2L, 7L, 9L);
+        rejected.setEligible(false);
+        rejected.setTotalScore(0.0);
+        rejected.setExplanationSummary("Student has none of the required skills: [rust]");
+        when(facade.recommendIncludingIneligible(7L, null)).thenReturn(List.of(rejected));
+        Opportunity opp = new Opportunity(9L, 3L, "Rust systems research", "d");
+        when(facade.getOpportunity(9L)).thenReturn(opp);
+        when(facade.applicationsForStudent(7L)).thenReturn(List.of());
+
+        MvcResult result = mvc.perform(get("/discover"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        @SuppressWarnings("unchecked")
+        List<OpportunityMatchView> feed =
+                (List<OpportunityMatchView>) result.getModelAndView().getModel().get("feed");
+        assertThat(feed).hasSize(1);
+        assertThat(feed.get(0).match().isEligible()).isFalse();
+        assertThat(feed.get(0).match().getExplanationSummary()).contains("rust");
+    }
+
+    @Test
     void discoverRendersFeedWithRankedResults() throws Exception {
         when(session.currentStudent()).thenReturn(student());
         when(session.currentFaculty()).thenReturn(faculty());
         MatchResult match = new MatchResult(1L, 7L, 10L);
         match.setTotalScore(0.8);
         match.setEligible(true);
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(7L, "balanced")).thenReturn(List.of(match));
         Opportunity op = new Opportunity(10L, 3L, "NLP", "desc");
         when(facade.getOpportunity(10L)).thenReturn(op);
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
@@ -134,7 +165,7 @@ class WebControllerTest {
     @Test
     void discoverFallsBackToBalancedForUnknownStrategy() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(7L, "nonsense")).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(7L, "balanced")).thenReturn(List.of());
 
         mvc.perform(get("/discover").param("strategy", "nonsense"))
                 .andExpect(status().isOk())
@@ -145,7 +176,7 @@ class WebControllerTest {
     void discoverUsesRequestedStrategyAndSkipsMissingOpportunity() throws Exception {
         when(session.currentStudent()).thenReturn(student());
         MatchResult match = new MatchResult(1L, 7L, 99L);
-        when(facade.recommend(7L, "skill-strict")).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(7L, "skill-strict")).thenReturn(List.of(match));
         when(facade.getOpportunity(99L)).thenThrow(new ResourceNotFoundException("gone"));
 
         mvc.perform(get("/discover").param("strategy", "skill-strict"))
@@ -157,7 +188,7 @@ class WebControllerTest {
     @Test
     void discoverShowsErrorWhenMatchingEngineUnavailable() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(anyLong(), any())).thenThrow(new UnsupportedOperationException("TODO (Member 2)"));
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenThrow(new UnsupportedOperationException("TODO (Member 2)"));
 
         mvc.perform(get("/discover"))
                 .andExpect(status().isOk())
@@ -176,7 +207,7 @@ class WebControllerTest {
     void discoverSkipsMatchWithNullOpportunityId() throws Exception {
         when(session.currentStudent()).thenReturn(student());
         MatchResult match = new MatchResult(1L, 7L, null);
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(7L, "balanced")).thenReturn(List.of(match));
 
         mvc.perform(get("/discover"))
                 .andExpect(status().isOk())
@@ -400,6 +431,71 @@ class WebControllerTest {
     }
 
     @Test
+    void professorBoardCarriesStudentNameAndStatement() throws Exception {
+        // The board used to print "Student <id>" and dropped the statement entirely, so a professor could
+        // review an application knowing neither who applied nor what they wrote.
+        when(session.currentFaculty()).thenReturn(faculty());
+        Opportunity op = new Opportunity(10L, 3L, "NLP Research Assistant", "d");
+        when(facade.opportunitiesForFaculty(3L)).thenReturn(List.of(op));
+        when(facade.discoverCandidates(3L)).thenReturn(List.of());
+
+        Application app = new Application(1L, 7L, 10L);
+        app.setStatus(Application.Status.NEW);
+        app.setStatement("I built a tokeniser and would love to join.");
+        when(applicationRepository.findByOpportunityId(10L)).thenReturn(List.of(app));
+        when(facade.findStudent(7L)).thenReturn(java.util.Optional.of(student()));
+
+        MvcResult result = mvc.perform(get("/professor")).andExpect(status().isOk()).andReturn();
+
+        @SuppressWarnings("unchecked")
+        Map<String, List<BoardCardView>> board =
+                (Map<String, List<BoardCardView>>) result.getModelAndView().getModel().get("board");
+        assertThat(board.get("NEW")).hasSize(1);
+        BoardCardView card = board.get("NEW").get(0);
+        assertThat(card.application().getStatement()).isEqualTo("I built a tokeniser and would love to join.");
+        assertThat(card.studentName()).isEqualTo("Ada");
+        assertThat(card.opportunityTitle()).isEqualTo("NLP Research Assistant");
+    }
+
+    @Test
+    void boardCardFallsBackToNullNameAndTitleWhenUnresolved() throws Exception {
+        // A board card whose student/opportunity cannot be resolved keeps null name/title; the template
+        // then falls back to the ids, so a dangling row is still identifiable instead of blanking out.
+        when(session.currentFaculty()).thenReturn(faculty());
+        Opportunity untitled = new Opportunity(10L, 3L, "   ", "d");
+        when(facade.opportunitiesForFaculty(3L)).thenReturn(List.of(untitled));
+        when(facade.discoverCandidates(3L)).thenReturn(List.of());
+        when(facade.findStudent(7L)).thenReturn(java.util.Optional.empty());
+        Application app = new Application(1L, 7L, 10L);
+        app.setStatus(Application.Status.NEW);
+        when(applicationRepository.findByOpportunityId(10L)).thenReturn(List.of(app));
+
+        MvcResult result = mvc.perform(get("/professor")).andExpect(status().isOk()).andReturn();
+
+        @SuppressWarnings("unchecked")
+        List<BoardCardView> newColumn =
+                ((Map<String, List<BoardCardView>>) result.getModelAndView().getModel().get("board")).get("NEW");
+        assertThat(newColumn).hasSize(1);
+        assertThat(newColumn.get(0).studentName()).isNull();
+        assertThat(newColumn.get(0).opportunityTitle()).isNull();
+    }
+
+    @Test
+    void professorBoardHandlesNullStudentIdWithoutLeakingRepositoryLookup() throws Exception {
+        when(session.currentFaculty()).thenReturn(faculty());
+        Opportunity op = new Opportunity(10L, 3L, "NLP", "d");
+        when(facade.opportunitiesForFaculty(3L)).thenReturn(List.of(op));
+        when(facade.discoverCandidates(3L)).thenReturn(List.of());
+        Application orphan = new Application(1L, null, 10L);
+        orphan.setStatus(Application.Status.NEW);
+        when(applicationRepository.findByOpportunityId(10L)).thenReturn(List.of(orphan));
+
+        mvc.perform(get("/professor")).andExpect(status().isOk());
+        // Names are resolved via the facade, never by the controller hitting StudentRepository directly.
+        verify(studentRepository, never()).findById(any());
+    }
+
+    @Test
     void createOpportunityDelegates() throws Exception {
         when(session.currentFaculty()).thenReturn(faculty());
         mvc.perform(post("/opportunities")
@@ -436,10 +532,12 @@ class WebControllerTest {
     @Test
     void transitionRoutesToFacade() throws Exception {
         Application app = new Application(1L, 7L, 10L);
-        when(facade.shortlist(1L)).thenReturn(app);
-        when(facade.scheduleInterview(1L)).thenReturn(app);
-        when(facade.accept(1L)).thenReturn(app);
-        when(facade.reject(1L)).thenReturn(app);
+        when(session.isStudentView()).thenReturn(false);
+        when(session.currentFaculty()).thenReturn(faculty());
+        when(facade.shortlist(1L, 3L)).thenReturn(app);
+        when(facade.scheduleInterview(1L, 3L)).thenReturn(app);
+        when(facade.accept(1L, 3L)).thenReturn(app);
+        when(facade.reject(1L, 3L)).thenReturn(app);
 
         for (String action : List.of("shortlist", "interview", "accept", "reject")) {
             mvc.perform(post("/applications/1/transition").param("action", action))
@@ -449,18 +547,44 @@ class WebControllerTest {
     }
 
     @Test
+    void transitionFromStudentViewPassesNoFacultyAndSurfacesTheDenial() throws Exception {
+        // A student session has no faculty to act with: the facade is asked with a null actor and denies (issue #38).
+        when(session.isStudentView()).thenReturn(true);
+        when(facade.shortlist(1L, null)).thenThrow(new com.researchmatch.config.AccessDeniedException("denied"));
+
+        mvc.perform(post("/applications/1/transition").param("action", "shortlist"))
+                .andExpect(redirectedUrl("/professor"))
+                .andExpect(flash().attribute("errorMessage", "denied"));
+
+        verify(facade, never()).shortlist(eq(1L), eq(3L));
+    }
+
+    @Test
+    void transitionWithoutFacultyInProfessorViewPassesNullActor() throws Exception {
+        when(session.isStudentView()).thenReturn(false);
+        when(session.currentFaculty()).thenReturn(null);
+        Application app = new Application(1L, 7L, 10L);
+        when(facade.reject(1L, null)).thenReturn(app);
+
+        mvc.perform(post("/applications/1/transition").param("action", "reject"))
+                .andExpect(flash().attributeExists("successMessage"));
+    }
+
+    @Test
     void transitionRejectsUnknownActionAndTranslatesErrors() throws Exception {
         mvc.perform(post("/applications/1/transition").param("action", "bogus"))
                 .andExpect(flash().attributeExists("errorMessage"));
 
-        when(facade.shortlist(2L)).thenThrow(new com.researchmatch.config.IllegalStateTransitionException("no"));
+        when(session.isStudentView()).thenReturn(false);
+        when(session.currentFaculty()).thenReturn(faculty());
+        when(facade.shortlist(2L, 3L)).thenThrow(new com.researchmatch.config.IllegalStateTransitionException("no"));
         mvc.perform(post("/applications/2/transition").param("action", "shortlist"))
                 .andExpect(flash().attribute("errorMessage", "no"));
     }
 
     @Test
     void switchRoleToleratesNullRoleDirectly() {
-        WebController controller = new WebController(facade, session, applicationRepository);
+        WebController controller = new WebController(facade, session, applicationRepository, studentRepository);
         org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap attrs =
                 new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap();
         String view = controller.switchRole(null, attrs);
@@ -473,7 +597,7 @@ class WebControllerTest {
     void discoverAddsFeedEntryWhenOpportunityExists() throws Exception {
         when(session.currentStudent()).thenReturn(student());
         MatchResult match = new MatchResult(1L, 7L, 10L);
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of(match));
         when(facade.getOpportunity(10L)).thenReturn(new Opportunity(10L, 3L, "NLP", "d"));
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
@@ -489,7 +613,7 @@ class WebControllerTest {
     @Test
     void discoverSurfacesResearchMatchExceptionFromRecommend() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(anyLong(), any())).thenThrow(new InvalidRequestException("bad strategy"));
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenThrow(new InvalidRequestException("bad strategy"));
 
         mvc.perform(get("/discover"))
                 .andExpect(status().isOk())
@@ -498,19 +622,20 @@ class WebControllerTest {
 
     @Test
     void transitionToleratesNullActionDirectly() {
-        WebController controller = new WebController(facade, session, applicationRepository);
+        WebController controller = new WebController(facade, session, applicationRepository, studentRepository);
         org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap attrs =
                 new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap();
         String view = controller.transitionApplication(1L, null, attrs);
         assertThat(view).isEqualTo("redirect:/professor");
         assertThat(attrs.getFlashAttributes()).containsKey("errorMessage");
-        org.mockito.Mockito.verify(facade, never()).shortlist(any());
+        org.mockito.Mockito.verify(facade, never()).shortlist(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyLong());
     }
 
     @Test
     void discoverTreatsBlankStrategyAsBalanced() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(anyLong(), any())).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenReturn(List.of());
 
         mvc.perform(get("/discover").param("strategy", "   "))
                 .andExpect(status().isOk())
@@ -611,7 +736,7 @@ class WebControllerTest {
     @Test
     void discoverSurfacesApplicationsLookupFailureAs500() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of());
         when(facade.applicationsForStudent(7L)).thenThrow(new RuntimeException("db down"));
 
         mvc.perform(get("/discover"))
@@ -665,7 +790,7 @@ class WebControllerTest {
     @Test
     void discoverExposesAppliedOpportunityIds() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(anyLong(), any())).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenReturn(List.of());
         when(facade.applicationsForStudent(7L)).thenReturn(List.of(appForOpp10()));
         when(facade.getOpportunity(10L)).thenReturn(new Opportunity(10L, 3L, "NLP", "d"));
 
@@ -682,7 +807,7 @@ class WebControllerTest {
     @Test
     void discoverApplicationViewsPairTitle() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(anyLong(), any())).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenReturn(List.of());
         when(facade.applicationsForStudent(7L)).thenReturn(List.of(appForOpp10()));
         when(facade.getOpportunity(10L)).thenReturn(new Opportunity(10L, 3L, "NLP", "d"));
 
@@ -699,7 +824,7 @@ class WebControllerTest {
     @Test
     void discoverApplicationViewsFallbackTitleNull() throws Exception {
         when(session.currentStudent()).thenReturn(student());
-        when(facade.recommend(anyLong(), any())).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenReturn(List.of());
         when(facade.applicationsForStudent(7L)).thenReturn(List.of(appForOpp10()));
         when(facade.getOpportunity(10L)).thenThrow(new ResourceNotFoundException("gone"));
 

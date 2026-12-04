@@ -49,6 +49,25 @@ public class ApiController {
 
     // ---------------------------------------------------------------- demo role
 
+    /**
+     * The student this session acts as, or a 404 when the demo has none.
+     *
+     * <p>Used by the {@code /students/{id}/...} endpoints, which must never trust the id in the path (issue #39).
+     */
+    private StudentProfile currentStudentOrNull() {
+        StudentProfile student = session.currentStudent();
+        if (student == null) {
+            throw new com.researchmatch.config.ResourceNotFoundException("No demo student available");
+        }
+        return student;
+    }
+
+    /** 403 for a path student id that is not the session's own; the caller may only read their own rows. */
+    private static ResponseStatusException forbiddenStudent(Long requestedId) {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Students may only read their own data (requested student " + requestedId + ").");
+    }
+
     @GetMapping("/session")
     public Map<String, Object> session() {
         Map<String, Object> body = new LinkedHashMap<>();
@@ -97,7 +116,11 @@ public class ApiController {
     @GetMapping("/students/{id}/matches/{opportunityId}")
     public MatchResult match(@PathVariable("id") Long studentId,
                              @PathVariable("opportunityId") Long opportunityId) {
-        return facade.match(studentId, opportunityId);
+        StudentProfile viewer = currentStudentOrNull();
+        if (studentId != null && !studentId.equals(viewer.getId())) {
+            throw forbiddenStudent(studentId);
+        }
+        return facade.match(viewer.getId(), opportunityId);
     }
 
     // ---------------------------------------------------------------- applications
@@ -117,17 +140,24 @@ public class ApiController {
 
     @GetMapping("/students/{id}/applications")
     public List<Application> applications(@PathVariable("id") Long studentId) {
-        return facade.applicationsForStudent(studentId);
+        StudentProfile viewer = currentStudentOrNull();
+        if (studentId != null && !studentId.equals(viewer.getId())) {
+            throw forbiddenStudent(studentId);
+        }
+        return facade.applicationsForStudent(viewer.getId());
     }
 
     @PostMapping("/applications/{id}/transition")
     public Application transition(@PathVariable("id") Long applicationId,
                                   @RequestParam("action") String action) {
+        // Hiring moves are a professor action: a STUDENT session has no faculty id and is refused (issue #38).
+        FacultyProfile actingFaculty = session.isStudentView() ? null : session.currentFaculty();
+        Long actingFacultyId = actingFaculty == null ? null : actingFaculty.getId();
         return switch (action == null ? "" : action.trim().toLowerCase()) {
-            case "shortlist" -> facade.shortlist(applicationId);
-            case "interview" -> facade.scheduleInterview(applicationId);
-            case "accept" -> facade.accept(applicationId);
-            case "reject" -> facade.reject(applicationId);
+            case "shortlist" -> facade.shortlist(applicationId, actingFacultyId);
+            case "interview" -> facade.scheduleInterview(applicationId, actingFacultyId);
+            case "accept" -> facade.accept(applicationId, actingFacultyId);
+            case "reject" -> facade.reject(applicationId, actingFacultyId);
             default -> throw new com.researchmatch.config.InvalidRequestException("Unknown action: " + action);
         };
     }
@@ -189,6 +219,17 @@ public class ApiController {
         return student;
     }
 
+    /**
+     * Imports skills for the current demo student from the account saved on their own profile.
+     *
+     * <p>The handle is <strong>never</strong> taken from the request: a caller-supplied {@code handle} let a student
+     * import someone else's GitHub/OpenAlex evidence (issue #40). It is resolved from the session student's profile,
+     * exactly like {@link WebController#importSkills}. A {@code handle} parameter, if sent, must match the saved
+     * one; anything else is rejected rather than silently ignored.
+     *
+     * @throws ResponseStatusException 403 when a handle is supplied that is not the student's own
+     * @throws com.researchmatch.config.InvalidRequestException when no handle is saved on the profile
+     */
     @PostMapping("/profile/import")
     public List<SkillEvidence> importSkills(@RequestParam(value = "source", required = false) String source,
                                             @RequestParam(value = "handle", required = false) String handle) {
@@ -196,7 +237,17 @@ public class ApiController {
         if (student == null) {
             throw new com.researchmatch.config.ResourceNotFoundException("No demo student available");
         }
-        return facade.importSkills(student.getId(), source, handle);
+        String ownedHandle = student.getGithubUsername();
+        if (handle != null && !handle.isBlank()
+                && (ownedHandle == null || !ownedHandle.trim().equalsIgnoreCase(handle.trim()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Skills can only be imported for the account saved on your own profile.");
+        }
+        if (ownedHandle == null || ownedHandle.isBlank()) {
+            throw new com.researchmatch.config.InvalidRequestException(
+                    "Save a GitHub username on your profile before importing skills.");
+        }
+        return facade.importSkills(student.getId(), source, ownedHandle.trim());
     }
 
     @GetMapping("/import-sources")
@@ -209,6 +260,11 @@ public class ApiController {
     @ExceptionHandler(com.researchmatch.config.ResourceNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleNotFound(ResearchMatchException e) {
         return problem(HttpStatus.NOT_FOUND, e);
+    }
+
+    @ExceptionHandler(com.researchmatch.config.AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleForbidden(ResearchMatchException e) {
+        return problem(HttpStatus.FORBIDDEN, e);
     }
 
     @ExceptionHandler({com.researchmatch.config.InvalidRequestException.class,

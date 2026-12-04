@@ -8,6 +8,7 @@ import com.researchmatch.models.MatchResult;
 import com.researchmatch.models.Opportunity;
 import com.researchmatch.models.StudentProfile;
 import com.researchmatch.repository.ApplicationRepository;
+import com.researchmatch.repository.StudentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,6 +38,7 @@ class WebControllerBranchCoverageTest {
     private ResearchMatchFacade facade;
     private DemoRoleSession session;
     private ApplicationRepository applicationRepository;
+    private StudentRepository studentRepository;
     private MockMvc mvc;
 
     @BeforeEach
@@ -44,7 +46,8 @@ class WebControllerBranchCoverageTest {
         facade = mock(ResearchMatchFacade.class);
         session = mock(DemoRoleSession.class);
         applicationRepository = mock(ApplicationRepository.class);
-        WebController controller = new WebController(facade, session, applicationRepository);
+        studentRepository = mock(StudentRepository.class);
+        WebController controller = new WebController(facade, session, applicationRepository, studentRepository);
         InternalResourceViewResolver resolver = new InternalResourceViewResolver();
         resolver.setPrefix("/templates/");
         resolver.setSuffix(".html");
@@ -69,7 +72,7 @@ class WebControllerBranchCoverageTest {
     void discover_researchMatchExceptionBecomesFeedError() throws Exception {
         when(session.currentStudent()).thenReturn(student());
         when(session.currentFaculty()).thenReturn(faculty());
-        when(facade.recommend(eq(7L), any())).thenThrow(new InvalidRequestException("boom"));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenThrow(new InvalidRequestException("boom"));
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
         mvc.perform(get("/discover"))
@@ -81,7 +84,7 @@ class WebControllerBranchCoverageTest {
     void discover_unsupportedOperationBecomesFeedError() throws Exception {
         when(session.currentStudent()).thenReturn(student());
         when(session.currentFaculty()).thenReturn(faculty());
-        when(facade.recommend(eq(7L), any())).thenThrow(new UnsupportedOperationException("todo"));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenThrow(new UnsupportedOperationException("todo"));
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
         mvc.perform(get("/discover"))
@@ -95,7 +98,7 @@ class WebControllerBranchCoverageTest {
         when(session.currentFaculty()).thenReturn(faculty());
         MatchResult match = new MatchResult(1L, 7L, 10L);
         match.setOpportunityId(10L);
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of(match));
         when(facade.getOpportunity(10L)).thenReturn(new Opportunity(10L, 3L, "NLP", "d"));
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
@@ -110,7 +113,7 @@ class WebControllerBranchCoverageTest {
         when(session.currentFaculty()).thenReturn(faculty());
         MatchResult match = new MatchResult(1L, 7L, 10L);
         match.setOpportunityId(10L);
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of(match));
         when(facade.getOpportunity(10L)).thenThrow(new ResourceNotFoundException("gone"));
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
@@ -125,7 +128,7 @@ class WebControllerBranchCoverageTest {
         when(session.currentFaculty()).thenReturn(faculty());
         MatchResult match = new MatchResult(1L, 7L, 10L);
         match.setOpportunityId(null); // safeOpportunity(null) -> null -> skipped
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of(match));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of(match));
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
         mvc.perform(get("/discover"))
@@ -208,7 +211,7 @@ class WebControllerBranchCoverageTest {
     void switchRole_nullRoleValueOfBranch() throws Exception {
         // Direct call: Spring's @RequestParam would reject a missing value, but the null-safe ternary is a
         // real defensive branch worth covering.
-        WebController controller = new WebController(facade, session, applicationRepository);
+        WebController controller = new WebController(facade, session, applicationRepository, studentRepository);
         org.springframework.web.servlet.mvc.support.RedirectAttributes attrs =
                 new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap();
         String view = controller.switchRole(null, attrs);
@@ -217,7 +220,7 @@ class WebControllerBranchCoverageTest {
 
     @Test
     void transitionApplication_nullActionUnknownBranch() {
-        WebController controller = new WebController(facade, session, applicationRepository);
+        WebController controller = new WebController(facade, session, applicationRepository, studentRepository);
         org.springframework.web.servlet.mvc.support.RedirectAttributes attrs =
                 new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap();
         String view = controller.transitionApplication(1L, null, attrs);
