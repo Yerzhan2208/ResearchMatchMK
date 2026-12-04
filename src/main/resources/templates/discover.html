@@ -61,8 +61,10 @@
                             <dt class="text-slate-400 text-xs uppercase tracking-wide">Fit score</dt>
                             <dd class="font-semibold"
                                 th:if="${item.match.eligible}"
-                                th:text="${#numbers.formatDecimal(item.match.totalScore, 1, 2)}">0.00</dd>
+                                th:text="${#numbers.formatDecimal(item.match.totalScore * 100, 1, 0)} + '%'">0%</dd>
                             <dd class="font-semibold text-slate-400" th:unless="${item.match.eligible}">—</dd>
+                            <dd th:if="${item.match.eligible and item.requirementsTotal() > 0}" class="text-xs text-slate-500"
+                                th:text="|Meets ${item.requirementsMet()} of ${item.requirementsTotal()} skill requirements|">Meets 0 of 0 skill requirements</dd>
                         </div>
                         <div>
                             <dt class="text-slate-400 text-xs uppercase tracking-wide">Hours / week</dt>

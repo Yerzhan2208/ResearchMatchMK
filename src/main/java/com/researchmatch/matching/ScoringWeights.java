@@ -5,15 +5,22 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Resolves and validates the two scoring weights that combine the semantic and evidence layers into a
- * normalised {@code totalScore} in {@code [0, 1]}:
+ * Scoring constants and the two validated weights that build the normalised {@code totalScore} in
+ * {@code [0, 1]} (issue #46: the score is anchored to requirement coverage):
  *
  * <pre>
- *   totalScore = semanticWeight * semanticScore + evidenceWeight * evidenceScore
+ *   coverage   = REQUIRED_SHARE * requiredMet / requiredCount + PREFERRED_SHARE * preferredMet / preferredCount
+ *   signal     = semanticWeight * semanticScore + evidenceWeight * evidenceScore
+ *   totalScore = (1 - TIE_BREAK) * coverage + TIE_BREAK * signal
  * </pre>
  *
- * <p>Both component scores are normalised to {@code [0, 1]}, so requiring the weights to be non-negative and
- * to sum to {@code 1.0} guarantees the combined score stays in {@code [0, 1]}.
+ * <p>When the opportunity lists only required or only preferred skills, that set carries the whole coverage
+ * weight; when it lists no skills at all, coverage falls back to the semantic similarity. Meeting every listed
+ * skill therefore yields at least {@code 1 - TIE_BREAK}, and semantic similarity plus verified evidence
+ * separate students whose coverage is equal.
+ *
+ * <p>Every component is normalised to {@code [0, 1]}, so requiring the weights to be non-negative and to sum
+ * to {@code 1.0} guarantees the combined score stays in {@code [0, 1]}.
  *
  * <p>Invalid configuration never throws: it falls back to {@link #DEFAULT_SEMANTIC_WEIGHT} /
  * {@link #DEFAULT_EVIDENCE_WEIGHT} and logs a warning, matching {@link SystemConfigManager}'s house style of
@@ -29,6 +36,18 @@ final class ScoringWeights {
 
     /** Default evidence weight; semantic + evidence == 1.0. */
     static final double DEFAULT_EVIDENCE_WEIGHT = 0.30;
+
+    /** Share of the total score taken by the semantic + evidence tie-break signal. */
+    static final double TIE_BREAK = 0.10;
+
+    /** Share of coverage earned by required skills when the opportunity lists both kinds. */
+    static final double REQUIRED_SHARE = 0.75;
+
+    /** Share of coverage earned by preferred skills when the opportunity lists both kinds. */
+    static final double PREFERRED_SHARE = 0.25;
+
+    /** Layer key under which the coverage contribution is recorded in {@link MatchContext#getLayerScores()}. */
+    static final String COVERAGE_LAYER = "coverage";
 
     /** Tolerance for the {@code semantic + evidence == 1} check against floating-point drift. */
     static final double SUM_TOLERANCE = 1e-9;

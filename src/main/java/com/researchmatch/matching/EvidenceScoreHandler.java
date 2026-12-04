@@ -19,8 +19,14 @@ import java.util.Set;
  * {@link MatchContext#verifiedSkillSet()}) earn the evidence bonus; claimed-only overlaps are counted as
  * matched but earn no bonus. Skill comparison is case-insensitive and ignores surrounding whitespace.
  *
- * <p>The bonus is {@link #BONUS_PER_VERIFIED_SKILL} per verified matched skill, capped at
- * {@link #MAX_BONUS}, and recorded under {@link #LAYER} via {@link MatchContext#addScore(String, double)}.
+ * <p>Two contributions are recorded via {@link MatchContext#addScore(String, double)}:
+ * <ul>
+ *   <li>{@link ScoringWeights#COVERAGE_LAYER}: {@code (1 - TIE_BREAK) * coverage}, where coverage is the
+ *       share of required and preferred skills the student meets (see {@link #coverage}). Skipped when the
+ *       opportunity lists no skills; {@link SemanticMatchHandler} records the fallback instead.</li>
+ *   <li>{@link #LAYER}: the evidence bonus, {@link #BONUS_PER_VERIFIED_SKILL} per verified matched skill
+ *       capped at {@link #MAX_BONUS}, normalised and scaled by {@code TIE_BREAK * evidenceWeight}.</li>
+ * </ul>
  */
 @Component
 public class EvidenceScoreHandler extends AbstractMatchLayerHandler {
@@ -80,13 +86,54 @@ public class EvidenceScoreHandler extends AbstractMatchLayerHandler {
         context.addMatchedSkills(matched);
         context.addMissingSkills(missing);
 
+        if (!required.isEmpty() || !preferred.isEmpty()) {
+            context.addScore(ScoringWeights.COVERAGE_LAYER,
+                    (1.0 - ScoringWeights.TIE_BREAK) * coverage(required, preferred, matched));
+        }
+
         long verifiedMatches = matched.stream().filter(verified::contains).count();
         double rawBonus = Math.min(verifiedMatches * BONUS_PER_VERIFIED_SKILL, MAX_BONUS);
         double normalized = rawBonus / MAX_BONUS;
         double evidenceWeight = ScoringWeights.resolve(config).evidenceWeight;
-        context.addScore(layerName(), normalized * evidenceWeight);
+        context.addScore(layerName(), normalized * evidenceWeight * ScoringWeights.TIE_BREAK);
 
         return MatchLayerHandler.LayerResult.CONTINUE;
+    }
+
+    /**
+     * Share of the opportunity's skills the student meets, in {@code [0, 1]}. Required skills earn
+     * {@link ScoringWeights#REQUIRED_SHARE} and preferred skills {@link ScoringWeights#PREFERRED_SHARE}; when
+     * only one kind is listed it earns everything. A skill listed as both required and preferred counts as
+     * required only. Returns {@code 0} when nothing is listed.
+     *
+     * @param required  normalised required skills
+     * @param preferred normalised preferred skills
+     * @param matched   normalised skills the student has
+     */
+    static double coverage(Set<String> required, Set<String> preferred, Set<String> matched) {
+        Set<String> preferredOnly = new LinkedHashSet<>(preferred);
+        preferredOnly.removeAll(required);
+        boolean hasRequired = !required.isEmpty();
+        boolean hasPreferred = !preferredOnly.isEmpty();
+        if (hasRequired && hasPreferred) {
+            return ScoringWeights.REQUIRED_SHARE * ratio(required, matched)
+                    + ScoringWeights.PREFERRED_SHARE * ratio(preferredOnly, matched);
+        }
+        if (hasRequired) {
+            return ratio(required, matched);
+        }
+        return hasPreferred ? ratio(preferredOnly, matched) : 0.0;
+    }
+
+    /** True when the opportunity lists at least one non-blank required or preferred skill. */
+    static boolean hasSkillRequirements(Opportunity opportunity) {
+        return !normalise(opportunity.getRequiredSkills()).isEmpty()
+                || !normalise(opportunity.getPreferredSkills()).isEmpty();
+    }
+
+    private static double ratio(Set<String> listed, Set<String> matched) {
+        long met = listed.stream().filter(matched::contains).count();
+        return (double) met / listed.size();
     }
 
     private static Set<String> normalise(Set<String> skills) {

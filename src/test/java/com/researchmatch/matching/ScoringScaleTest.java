@@ -18,11 +18,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 /**
- * End-to-end scoring-scale tests for issues #19 and #20.
+ * End-to-end scoring-scale tests for issues #19, #20 and #46.
  *
  * <p>The engine is driven through its real handler chain (Eligibility → Semantic → Evidence →
- * Explanation) with the default 0.7/0.3 weights, so these assertions pin down the actual
- * {@code totalScore} the UI/ranking consume, not just a single layer.
+ * Explanation) with the default 0.7/0.3 tie-break weights, so these assertions pin down the actual
+ * {@code totalScore} the UI/ranking consume, not just a single layer. Since #46 the score is anchored to
+ * requirement coverage: {@code 0.90 * coverage + 0.10 * (semantic/evidence signal)}.
  */
 class ScoringScaleTest {
 
@@ -81,8 +82,10 @@ class ScoringScaleTest {
 
         double score = evaluateScore(student, opp);
 
+        // No listed skills ⇒ coverage falls back to similarity, so the score tracks semantic fit alone.
         assertThat(score).isGreaterThan(0.0);
-        assertThat(score).isLessThanOrEqualTo(ScoringWeights.DEFAULT_SEMANTIC_WEIGHT + 1e-9);
+        assertThat(score).isLessThanOrEqualTo(1.0 - ScoringWeights.TIE_BREAK
+                + ScoringWeights.TIE_BREAK * ScoringWeights.DEFAULT_SEMANTIC_WEIGHT + 1e-9);
     }
 
     // ---------------------------------------------------------------- 2. evidence-only
@@ -96,12 +99,12 @@ class ScoringScaleTest {
         double score = evaluateScore(student, opp);
         assertThat(score).isGreaterThan(0.0);
 
-        // Isolate the evidence layer: one verified match ⇒ (2/10) * 0.3 = 0.06. Structured skills also feed
-        // the semantic layer now, so the combined score is higher than the evidence contribution alone.
+        // Isolate the evidence layer: one verified match ⇒ (2/10) * 0.3 * 0.10 = 0.006. Coverage and the
+        // semantic layer add to this, so the combined score is higher than the evidence contribution alone.
         MatchContext evidenceOnly = new MatchContext(student, opp);
         new EvidenceScoreHandler().evaluate(evidenceOnly);
         assertThat(evidenceOnly.getLayerScores().get(EvidenceScoreHandler.LAYER))
-                .isCloseTo(0.06, org.assertj.core.data.Offset.offset(1e-9));
+                .isCloseTo(0.006, org.assertj.core.data.Offset.offset(1e-9));
     }
 
     // ---------------------------------------------------------------- 3. combined + bounds
@@ -215,5 +218,68 @@ class ScoringScaleTest {
         List<MatchResult> ranked = engine.rankOpportunities(1L, "balanced");
 
         assertThat(ranked).extracting(MatchResult::getOpportunityId).containsExactly(3L, 7L);
+    }
+
+    // ---------------------------------------------------------------- 8. issue #46: coverage-anchored scale
+
+    /** Mirrors seeded opportunity 1: requires Python, prefers NLP and Pandas. */
+    private static Opportunity nlpFeedbackOpportunity() {
+        Opportunity opp = opportunity(1L, "NLP for Course Feedback at CityUHK",
+                "Mine open-ended teaching-evaluation comments to surface recurring themes and sentiment, "
+                        + "so lecturers can act on feedback quickly.",
+                Set.of("Python"));
+        opp.setPreferredSkills(Set.of("NLP", "Pandas"));
+        return opp;
+    }
+
+    @Test
+    void perfectClaimedMatchScoresNearTheTopOfTheScale() {
+        StudentProfile student = student(Set.of("Natural Language Processing"),
+                Set.of("Python", "NLP", "Pandas"), Set.of());
+
+        double score = evaluateScore(student, nlpFeedbackOpportunity());
+
+        // Full coverage contributes 0.90; the 0.10 tie-break signal adds the rest.
+        assertThat(score).isBetween(0.90, 1.0);
+    }
+
+    @Test
+    void studentWithNoSkillsScoresNearZero() {
+        StudentProfile student = student(Set.of(), Set.of(), Set.of());
+
+        double score = evaluateScore(student, nlpFeedbackOpportunity());
+
+        assertThat(score).isBetween(0.0, 0.10);
+    }
+
+    @Test
+    void requiredOnlyMatchScoresBetweenNoneAndPerfect() {
+        StudentProfile student = student(Set.of(), Set.of("Python"), Set.of());
+
+        double score = evaluateScore(student, nlpFeedbackOpportunity());
+
+        // Required share 0.75 of coverage ⇒ 0.675 from coverage, plus at most 0.10 tie-break.
+        assertThat(score).isBetween(0.675, 0.775);
+    }
+
+    @Test
+    void coverageOrdersNoneBelowRequiredOnlyBelowPerfect() {
+        Opportunity opp = nlpFeedbackOpportunity();
+        double none = evaluateScore(student(Set.of(), Set.of(), Set.of()), opp);
+        double requiredOnly = evaluateScore(student(Set.of(), Set.of("Python"), Set.of()), opp);
+        double perfect = evaluateScore(student(Set.of(), Set.of("Python", "NLP", "Pandas"), Set.of()), opp);
+
+        assertThat(none).isLessThan(requiredOnly);
+        assertThat(requiredOnly).isLessThan(perfect);
+    }
+
+    @Test
+    void verifiedEvidenceBreaksTiesBetweenEqualCoverage() {
+        Opportunity opp = nlpFeedbackOpportunity();
+        double claimed = evaluateScore(student(Set.of(), Set.of("Python", "NLP", "Pandas"), Set.of()), opp);
+        double verified = evaluateScore(student(Set.of(), Set.of(), Set.of("Python", "NLP", "Pandas")), opp);
+
+        assertThat(verified).isGreaterThan(claimed);
+        assertThat(verified).isLessThanOrEqualTo(1.0);
     }
 }
