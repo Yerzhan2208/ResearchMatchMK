@@ -147,9 +147,6 @@ public class WebController {
             } catch (ResearchMatchException e) {
                 // Expected domain failure: surface it as an empty error state.
                 feedError = e.getMessage();
-            } catch (UnsupportedOperationException e) {
-                // Member 2's engine is still a TODO on this branch; render it as an error, never as success.
-                feedError = e.getMessage();
             }
         }
         model.addAttribute("feed", feed);

@@ -17,6 +17,7 @@ import org.springframework.web.servlet.view.InternalResourceViewResolver;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -51,7 +52,11 @@ class WebControllerBranchCoverageTest {
         InternalResourceViewResolver resolver = new InternalResourceViewResolver();
         resolver.setPrefix("/templates/");
         resolver.setSuffix(".html");
-        mvc = MockMvcBuilders.standaloneSetup(controller).setViewResolvers(resolver).build();
+        // The advice is what production uses; without it an unexpected error would just escape the test.
+        mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new MvcErrorAdvice())
+                .setViewResolvers(resolver)
+                .build();
     }
 
     private StudentProfile student() {
@@ -81,15 +86,16 @@ class WebControllerBranchCoverageTest {
     }
 
     @Test
-    void discover_unsupportedOperationBecomesFeedError() throws Exception {
+    void discover_unexpectedRuntimeErrorIsNotSwallowedIntoTheFeed() throws Exception {
+        // Issue #65: nothing on this path throws UnsupportedOperationException any more. An unexpected runtime
+        // error is a programming fault and must reach the error advice (500), not become a friendly empty feed.
         when(session.currentStudent()).thenReturn(student());
         when(session.currentFaculty()).thenReturn(faculty());
-        when(facade.recommendIncludingIneligible(eq(7L), any())).thenThrow(new UnsupportedOperationException("todo"));
-        when(facade.applicationsForStudent(7L)).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenThrow(new IllegalStateException("bug"));
 
         mvc.perform(get("/discover"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("discover"));
+                .andExpect(status().is5xxServerError())
+                .andExpect(view().name("error"));
     }
 
     @Test
