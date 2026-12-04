@@ -117,8 +117,12 @@ public class DemoRoleSession {
     }
 
     /**
-     * Resolves the demo faculty: the lowest-id faculty in the database (DataSeeder guarantees one exists; if
-     * not, this falls back to the lowest-id opportunity's faculty, then to creating a placeholder).
+     * Resolves the demo faculty for this session.
+     *
+     * <p>Honours the faculty chosen in the demo switcher, falling back to the lowest-id faculty (and then to the
+     * lowest-id opportunity's faculty) when nothing has been selected or the selected faculty has vanished
+     * (issue #45). This is navigation state, not authentication: it decides which professor's board is shown,
+     * never what a caller is allowed to do.
      */
     public FacultyProfile currentFaculty() {
         if (facultyId == null) {
@@ -128,6 +132,29 @@ public class DemoRoleSession {
             return null;
         }
         return facultyRepository.findById(facultyId).orElse(null);
+    }
+
+    /**
+     * Selects which seeded professor the professor view represents.
+     *
+     * @param id faculty id to show, or {@code null} to go back to the default lowest-id faculty
+     * @throws com.researchmatch.config.ResourceNotFoundException if no faculty has that id
+     */
+    public void selectFaculty(Long id) {
+        if (id == null) {
+            facultyId = null;
+            return;
+        }
+        if (!facultyRepository.existsById(id)) {
+            throw new com.researchmatch.config.ResourceNotFoundException("No faculty with id " + id);
+        }
+        facultyId = id;
+    }
+
+    /** The faculty ids offered by the demo switcher, lowest id first; never null. */
+    public List<FacultyProfile> availableFaculties() {
+        List<FacultyProfile> faculties = facultyRepository.findAll();
+        return faculties == null ? List.of() : faculties;
     }
 
     private Long resolveFacultyId() {

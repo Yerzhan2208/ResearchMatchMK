@@ -69,6 +69,8 @@ public class WebController {
         model.addAttribute("isStudentView", session.isStudentView());
         FacultyProfile faculty = session.currentFaculty();
         model.addAttribute("currentFaculty", faculty);
+        // Lets the demo switcher offer every seeded professor, not just the default one (issue #45).
+        model.addAttribute("faculties", session.availableFaculties());
         StudentProfile student = session.currentStudent();
         model.addAttribute("currentStudent", student);
     }
@@ -97,6 +99,26 @@ public class WebController {
         redirect.addFlashAttribute("infoMessage",
                 "Switched to the " + (target == DemoRoleSession.Role.STUDENT ? "student" : "professor") + " view.");
         return target == DemoRoleSession.Role.STUDENT ? "redirect:/discover" : "redirect:/professor";
+    }
+
+    /**
+     * Picks which seeded professor the professor view represents (issue #45).
+     *
+     * <p>Selecting a professor also switches to the professor view, since a faculty choice is meaningless in the
+     * student view.
+     */
+    @PostMapping("/switch-faculty")
+    public String switchFaculty(@RequestParam(value = "facultyId", required = false) Long facultyId,
+                                RedirectAttributes redirect) {
+        try {
+            session.selectFaculty(facultyId);
+        } catch (ResearchMatchException e) {
+            redirect.addFlashAttribute("errorMessage", e.getMessage());
+            return "redirect:/";
+        }
+        session.setRole(DemoRoleSession.Role.PROFESSOR);
+        redirect.addFlashAttribute("infoMessage", "Switched professor view.");
+        return "redirect:/professor";
     }
 
     // ---------------------------------------------------------------- student: discovery feed

@@ -45,6 +45,19 @@
                         class="px-3 py-1.5 border-l border-slate-300">Professor</button>
             </div>
         </form>
+
+        <!-- Which seeded professor the professor view represents (issue #45). -->
+        <form th:unless="${isStudentView}" th:action="@{/switch-faculty}" method="post"
+              class="flex items-center gap-2">
+            <label for="facultyId" class="hidden sm:inline text-xs uppercase tracking-wide text-slate-400">
+                Professor
+            </label>
+            <select id="facultyId" name="facultyId" onchange="this.form.submit()"
+                    class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700">
+                <option th:each="f : ${faculties}" th:value="${f.id}" th:text="${f.name}"
+                        th:selected="${currentFaculty != null and f.id == currentFaculty.id}"></option>
+            </select>
+        </form>
     </div>
 </header>
 

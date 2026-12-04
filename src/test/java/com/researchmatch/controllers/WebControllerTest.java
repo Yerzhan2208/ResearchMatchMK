@@ -114,6 +114,52 @@ class WebControllerTest {
         verify(session, never()).setRole(any());
     }
 
+    // ---------------------------------------------------------------- faculty switcher (issue #45)
+
+    @Test
+    void switchFacultySelectsItAndShowsTheProfessorView() throws Exception {
+        mvc.perform(post("/switch-faculty").param("facultyId", "2"))
+                .andExpect(redirectedUrl("/professor"))
+                .andExpect(flash().attributeExists("infoMessage"));
+        verify(session).selectFaculty(2L);
+        // A faculty choice is meaningless in the student view, so it also switches the role.
+        verify(session).setRole(DemoRoleSession.Role.PROFESSOR);
+    }
+
+    @Test
+    void switchFacultyWithoutAnIdFallsBackToTheDefault() throws Exception {
+        mvc.perform(post("/switch-faculty"))
+                .andExpect(redirectedUrl("/professor"));
+        verify(session).selectFaculty(null);
+    }
+
+    @Test
+    void switchFacultyWithAnUnknownIdIsAnErrorNotA500() throws Exception {
+        org.mockito.Mockito.doThrow(new ResourceNotFoundException("No faculty with id 404"))
+                .when(session).selectFaculty(404L);
+
+        mvc.perform(post("/switch-faculty").param("facultyId", "404"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("errorMessage"));
+        verify(session, never()).setRole(any());
+    }
+
+    @Test
+    void commonAttributesExposeEveryFacultyForTheSwitcher() {
+        WebController controller = new WebController(facade, session, applicationRepository, studentRepository);
+        org.springframework.ui.ExtendedModelMap model = new org.springframework.ui.ExtendedModelMap();
+        FacultyProfile one = new FacultyProfile();
+        one.setId(1L);
+        when(session.isStudentView()).thenReturn(false);
+        when(session.availableFaculties()).thenReturn(java.util.List.of(one));
+        when(session.currentFaculty()).thenReturn(one);
+
+        controller.professor(null, model);
+
+        assertThat(model.get("faculties")).isEqualTo(java.util.List.of(one));
+        assertThat(model.get("currentFaculty")).isSameAs(one);
+    }
+
     // ---------------------------------------------------------------- discover
 
     @Test

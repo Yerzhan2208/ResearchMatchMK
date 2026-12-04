@@ -1,6 +1,7 @@
 package com.researchmatch.controllers;
 
 import com.researchmatch.config.DataSeeder;
+import com.researchmatch.config.ResourceNotFoundException;
 import com.researchmatch.models.FacultyProfile;
 import com.researchmatch.models.Opportunity;
 import com.researchmatch.models.StudentProfile;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -138,8 +140,84 @@ class DemoRoleSessionTest {
     }
 
     @Test
-    void currentFacultyCachesResolvedId() {
-        FacultyProfile f = new FacultyProfile();
+    void defaultsToTheLowestFacultyUntilOneIsSelected() {
+        FacultyProfile first = new FacultyProfile();
+        first.setId(3L);
+        when(facultyRepository.findAll()).thenReturn(List.of(first));
+        when(facultyRepository.findById(3L)).thenReturn(Optional.of(first));
+
+        assertThat(session.currentFaculty()).isSameAs(first);
+    }
+
+    @Test
+    void selectingAFacultyChangesWhichOneIsShown() {
+        FacultyProfile first = new FacultyProfile();
+        first.setId(3L);
+        FacultyProfile second = new FacultyProfile();
+        second.setId(9L);
+        when(facultyRepository.findAll()).thenReturn(List.of(first, second));
+        when(facultyRepository.findById(3L)).thenReturn(Optional.of(first));
+        when(facultyRepository.findById(9L)).thenReturn(Optional.of(second));
+        when(facultyRepository.existsById(9L)).thenReturn(true);
+
+        session.selectFaculty(9L);
+
+        assertThat(session.currentFaculty()).isSameAs(second);
+        assertThat(session.getFacultyId()).isEqualTo(9L);
+        // The default lookup must not have happened: the choice replaced it.
+        verify(facultyRepository, times(0)).findAll();
+    }
+
+    @Test
+    void selectingAnUnknownFacultyIsRejectedAndTheChoiceIsUnchanged() {
+        FacultyProfile first = new FacultyProfile();
+        first.setId(3L);
+        when(facultyRepository.findAll()).thenReturn(List.of(first));
+        when(facultyRepository.findById(3L)).thenReturn(Optional.of(first));
+        when(facultyRepository.existsById(404L)).thenReturn(false);
+        assertThat(session.currentFaculty()).isSameAs(first);
+
+        assertThatThrownBy(() -> session.selectFaculty(404L))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("404");
+
+        assertThat(session.getFacultyId()).isEqualTo(3L);
+    }
+
+    @Test
+    void selectingNullGoesBackToTheDefault() {
+        FacultyProfile first = new FacultyProfile();
+        first.setId(3L);
+        when(facultyRepository.findAll()).thenReturn(List.of(first));
+        when(facultyRepository.findById(3L)).thenReturn(Optional.of(first));
+        when(facultyRepository.existsById(9L)).thenReturn(true);
+
+        session.selectFaculty(9L);
+        assertThat(session.getFacultyId()).isEqualTo(9L);
+
+        session.selectFaculty(null);
+        assertThat(session.getFacultyId()).isNull();
+        assertThat(session.currentFaculty()).isSameAs(first);
+    }
+
+    @Test
+    void availableFacultiesToleratesANullRepositoryResult() {
+        when(facultyRepository.findAll()).thenReturn(null);
+        assertThat(session.availableFaculties()).isEmpty();
+    }
+
+    @Test
+    void availableFacultiesListsEverySeededProfessor() {
+        FacultyProfile first = new FacultyProfile();
+        first.setId(3L);
+        FacultyProfile second = new FacultyProfile();
+        second.setId(9L);
+        when(facultyRepository.findAll()).thenReturn(List.of(first, second));
+        assertThat(session.availableFaculties()).containsExactly(first, second);
+    }
+
+    @Test
+    void currentFacultyCachesResolvedId() {        FacultyProfile f = new FacultyProfile();
         f.setId(3L);
         when(facultyRepository.findAll()).thenReturn(List.of(f));
         when(facultyRepository.findById(3L)).thenReturn(Optional.of(f));

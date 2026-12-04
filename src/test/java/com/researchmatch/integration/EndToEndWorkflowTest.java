@@ -21,9 +21,13 @@ import com.researchmatch.repository.SkillEvidenceRepository;
 import com.researchmatch.repository.StudentRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.web.client.RestClient;
 
 import java.util.Arrays;
@@ -36,6 +40,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * End-to-end and boundary-value tests (Member 5) that drive the whole system through the public
@@ -45,6 +54,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
  * collide. The test database is seeded by {@code DataSeeder}, so it is never assumed empty.
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 class EndToEndWorkflowTest {
 
     @Autowired
@@ -62,9 +72,11 @@ class EndToEndWorkflowTest {
     private OpportunityRepository opportunityRepository;
     @Autowired
     private ApplicationRepository applicationRepository;
+
     @Autowired
-    private SkillEvidenceRepository skillEvidenceRepository;
+    private MockMvc mvc;
     @Autowired
+    private SkillEvidenceRepository skillEvidenceRepository;    @Autowired
     private MatchingEngine matchingEngine;
     @Autowired
     private RecruitmentPipeline recruitmentPipeline;
@@ -335,5 +347,46 @@ class EndToEndWorkflowTest {
 
         assertThatThrownBy(() -> facade.recommend(student.getId(), "does-not-exist"))
                 .isInstanceOf(com.researchmatch.config.InvalidRequestException.class);
+    }
+
+    /**
+     * Issue #45: the demo could only ever reach the lowest-id professor, so every seeded professor except the
+     * first was unreachable in the UI and cross-faculty behaviour could not be hand-tested.
+     */
+    @Test
+    void switchingProfessorChangesWhoseBoardIsShown() throws Exception {
+        List<FacultyProfile> faculties = facultyRepository.findAll();
+        assertThat(faculties).hasSizeGreaterThanOrEqualTo(2);
+        FacultyProfile first = faculties.get(0);
+        FacultyProfile second = faculties.get(1);
+        MockHttpSession httpSession = new MockHttpSession();
+
+        // Professor view starts on the default (lowest-id) faculty.
+        mvc.perform(post("/switch-role").session(httpSession).param("role", "PROFESSOR"))
+                .andExpect(redirectedUrl("/professor"));
+        mvc.perform(get("/api/session").session(httpSession))
+                .andExpect(jsonPath("$.facultyId").value(first.getId()));
+
+        // Switching shows the second professor, and switching back shows the first.
+        mvc.perform(post("/switch-faculty").session(httpSession).param("facultyId", second.getId().toString()))
+                .andExpect(redirectedUrl("/professor"));
+        mvc.perform(get("/api/session").session(httpSession))
+                .andExpect(jsonPath("$.facultyId").value(second.getId()))
+                .andExpect(jsonPath("$.facultyName").value(second.getName()))
+                .andExpect(jsonPath("$.role").value("PROFESSOR"));
+
+        // The board really is that professor's: their own opportunities, not the other professor's.
+        MvcResult page = mvc.perform(get("/professor").session(httpSession)).andExpect(status().isOk()).andReturn();
+        String html = page.getResponse().getContentAsString();
+        for (Opportunity opportunity : facade.opportunitiesForFaculty(second.getId())) {
+            assertThat(html).contains(opportunity.getTitle());
+        }
+        for (Opportunity opportunity : facade.opportunitiesForFaculty(first.getId())) {
+            assertThat(html).doesNotContain(opportunity.getTitle());
+        }
+
+        mvc.perform(post("/switch-faculty").session(httpSession).param("facultyId", first.getId().toString()));
+        mvc.perform(get("/api/session").session(httpSession))
+                .andExpect(jsonPath("$.facultyId").value(first.getId()));
     }
 }
