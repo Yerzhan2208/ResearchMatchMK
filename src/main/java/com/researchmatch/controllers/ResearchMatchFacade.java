@@ -2,6 +2,7 @@ package com.researchmatch.controllers;
 
 import com.researchmatch.adapters.ImportedEvidence;
 import com.researchmatch.adapters.ResearchDataAdapter;
+import com.researchmatch.config.AccessDeniedException;
 import com.researchmatch.config.ResearchDataSourceRegistry;
 import com.researchmatch.config.DuplicateEntityException;
 import com.researchmatch.config.InvalidRequestException;
@@ -406,27 +407,68 @@ public class ResearchMatchFacade {
     }
 
     /**
-     * Faculty-side transitions; each delegates to {@link RecruitmentPipeline}.
+     * Faculty-side transitions; each delegates to {@link RecruitmentPipeline} after checking the actor.
      *
+     * <p>These are the only methods that may move an application between hiring stages, so they carry the
+     * authorization rule (issue #38): only a professor may perform them, and only on an application to one of
+     * their own opportunities. Before this guard existed a STUDENT could shortlist, interview and accept their
+     * own application.
+     *
+     * @throws com.researchmatch.config.AccessDeniedException       if {@code actingFacultyId} does not own the
+     *                                                             application's opportunity
      * @throws com.researchmatch.config.IllegalStateTransitionException for a disallowed move
+     * @throws com.researchmatch.config.ResourceNotFoundException   if the application does not exist
      */
-    public Application shortlist(Long applicationId) {
+    public Application shortlist(Long applicationId, Long actingFacultyId) {
+        requireOwnedApplication(applicationId, actingFacultyId);
         return recruitmentPipeline.shortlist(applicationId);
     }
 
-    /** See {@link #shortlist(Long)}. */
-    public Application scheduleInterview(Long applicationId) {
+    /** See {@link #shortlist(Long, Long)}. */
+    public Application scheduleInterview(Long applicationId, Long actingFacultyId) {
+        requireOwnedApplication(applicationId, actingFacultyId);
         return recruitmentPipeline.scheduleInterview(applicationId);
     }
 
-    /** See {@link #shortlist(Long)}. */
-    public Application accept(Long applicationId) {
+    /** See {@link #shortlist(Long, Long)}. */
+    public Application accept(Long applicationId, Long actingFacultyId) {
+        requireOwnedApplication(applicationId, actingFacultyId);
         return recruitmentPipeline.accept(applicationId);
     }
 
-    /** See {@link #shortlist(Long)}. */
-    public Application reject(Long applicationId) {
+    /** See {@link #shortlist(Long, Long)}. */
+    public Application reject(Long applicationId, Long actingFacultyId) {
+        requireOwnedApplication(applicationId, actingFacultyId);
         return recruitmentPipeline.reject(applicationId);
+    }
+
+    /**
+     * True when {@code actingFacultyId} owns the opportunity the application targets.
+     *
+     * <p>Ownership is decided by the opportunity's {@code facultyId}; a missing application, opportunity or
+     * faculty id yields {@code false} so the caller reports a denial rather than leaking whether the id exists.
+     */
+    public boolean ownsApplication(Long applicationId, Long actingFacultyId) {
+        if (applicationId == null || actingFacultyId == null) {
+            return false;
+        }
+        Optional<Application> application = applicationRepository.findById(applicationId);
+        if (application.isEmpty() || application.get().getOpportunityId() == null) {
+            return false;
+        }
+        return opportunityRepository.findById(application.get().getOpportunityId())
+                .map(opportunity -> actingFacultyId.equals(opportunity.getFacultyId()))
+                .orElse(false);
+    }
+
+    private void requireOwnedApplication(Long applicationId, Long actingFacultyId) {
+        if (actingFacultyId == null) {
+            throw new AccessDeniedException("Only a professor can move an application through its stages.");
+        }
+        if (!ownsApplication(applicationId, actingFacultyId)) {
+            throw new AccessDeniedException(
+                    "You can only act on applications to your own opportunities.");
+        }
     }
 
     // ---------------------------------------------------------------- accessors (no logic)

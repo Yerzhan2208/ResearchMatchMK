@@ -218,15 +218,33 @@ class ApiControllerTest {
     @Test
     void transitionRoutesToFacade() throws Exception {
         Application app = new Application(1L, 7L, 10L);
-        when(facade.shortlist(1L)).thenReturn(app);
-        when(facade.scheduleInterview(1L)).thenReturn(app);
-        when(facade.accept(1L)).thenReturn(app);
-        when(facade.reject(1L)).thenReturn(app);
+        FacultyProfile faculty = new FacultyProfile();
+        faculty.setId(3L);
+        when(session.isStudentView()).thenReturn(false);
+        when(session.currentFaculty()).thenReturn(faculty);
+        when(facade.shortlist(1L, 3L)).thenReturn(app);
+        when(facade.scheduleInterview(1L, 3L)).thenReturn(app);
+        when(facade.accept(1L, 3L)).thenReturn(app);
+        when(facade.reject(1L, 3L)).thenReturn(app);
 
         for (String action : List.of("shortlist", "interview", "accept", "reject")) {
             mvc.perform(post("/api/applications/1/transition").param("action", action))
                     .andExpect(status().isOk());
         }
+    }
+
+    @Test
+    void transitionFromAStudentSessionIsForbidden() throws Exception {
+        // Hiring moves are professor-only: a student session supplies no actor and gets 403 (issue #38).
+        when(session.isStudentView()).thenReturn(true);
+        when(facade.accept(1L, null))
+                .thenThrow(new com.researchmatch.config.AccessDeniedException("Only a professor"));
+
+        mvc.perform(post("/api/applications/1/transition").param("action", "accept"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Only a professor"));
+
+        verify(facade, never()).accept(eq(1L), eq(3L));
     }
 
     @Test
@@ -266,7 +284,9 @@ class ApiControllerTest {
 
     @Test
     void transitionIllegalStateIsBadRequest() throws Exception {
-        when(facade.shortlist(2L)).thenThrow(new com.researchmatch.config.IllegalStateTransitionException("no"));
+        when(session.isStudentView()).thenReturn(false);
+        when(session.currentFaculty()).thenReturn(faculty());
+        when(facade.shortlist(2L, 3L)).thenThrow(new com.researchmatch.config.IllegalStateTransitionException("no"));
         mvc.perform(post("/api/applications/2/transition").param("action", "shortlist"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("no"));

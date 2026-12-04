@@ -532,10 +532,12 @@ class WebControllerTest {
     @Test
     void transitionRoutesToFacade() throws Exception {
         Application app = new Application(1L, 7L, 10L);
-        when(facade.shortlist(1L)).thenReturn(app);
-        when(facade.scheduleInterview(1L)).thenReturn(app);
-        when(facade.accept(1L)).thenReturn(app);
-        when(facade.reject(1L)).thenReturn(app);
+        when(session.isStudentView()).thenReturn(false);
+        when(session.currentFaculty()).thenReturn(faculty());
+        when(facade.shortlist(1L, 3L)).thenReturn(app);
+        when(facade.scheduleInterview(1L, 3L)).thenReturn(app);
+        when(facade.accept(1L, 3L)).thenReturn(app);
+        when(facade.reject(1L, 3L)).thenReturn(app);
 
         for (String action : List.of("shortlist", "interview", "accept", "reject")) {
             mvc.perform(post("/applications/1/transition").param("action", action))
@@ -545,11 +547,37 @@ class WebControllerTest {
     }
 
     @Test
+    void transitionFromStudentViewPassesNoFacultyAndSurfacesTheDenial() throws Exception {
+        // A student session has no faculty to act with: the facade is asked with a null actor and denies (issue #38).
+        when(session.isStudentView()).thenReturn(true);
+        when(facade.shortlist(1L, null)).thenThrow(new com.researchmatch.config.AccessDeniedException("denied"));
+
+        mvc.perform(post("/applications/1/transition").param("action", "shortlist"))
+                .andExpect(redirectedUrl("/professor"))
+                .andExpect(flash().attribute("errorMessage", "denied"));
+
+        verify(facade, never()).shortlist(eq(1L), eq(3L));
+    }
+
+    @Test
+    void transitionWithoutFacultyInProfessorViewPassesNullActor() throws Exception {
+        when(session.isStudentView()).thenReturn(false);
+        when(session.currentFaculty()).thenReturn(null);
+        Application app = new Application(1L, 7L, 10L);
+        when(facade.reject(1L, null)).thenReturn(app);
+
+        mvc.perform(post("/applications/1/transition").param("action", "reject"))
+                .andExpect(flash().attributeExists("successMessage"));
+    }
+
+    @Test
     void transitionRejectsUnknownActionAndTranslatesErrors() throws Exception {
         mvc.perform(post("/applications/1/transition").param("action", "bogus"))
                 .andExpect(flash().attributeExists("errorMessage"));
 
-        when(facade.shortlist(2L)).thenThrow(new com.researchmatch.config.IllegalStateTransitionException("no"));
+        when(session.isStudentView()).thenReturn(false);
+        when(session.currentFaculty()).thenReturn(faculty());
+        when(facade.shortlist(2L, 3L)).thenThrow(new com.researchmatch.config.IllegalStateTransitionException("no"));
         mvc.perform(post("/applications/2/transition").param("action", "shortlist"))
                 .andExpect(flash().attribute("errorMessage", "no"));
     }
@@ -600,7 +628,8 @@ class WebControllerTest {
         String view = controller.transitionApplication(1L, null, attrs);
         assertThat(view).isEqualTo("redirect:/professor");
         assertThat(attrs.getFlashAttributes()).containsKey("errorMessage");
-        org.mockito.Mockito.verify(facade, never()).shortlist(any());
+        org.mockito.Mockito.verify(facade, never()).shortlist(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyLong());
     }
 
     @Test

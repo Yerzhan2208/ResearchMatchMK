@@ -334,12 +334,15 @@ public class WebController {
             @org.springframework.web.bind.annotation.PathVariable("id") Long applicationId,
             @RequestParam("action") String action,
             RedirectAttributes redirect) {
+        // Hiring moves are a professor action; a student session has no faculty id to act with (issue #38).
+        FacultyProfile actingFaculty = session.isStudentView() ? null : session.currentFaculty();
+        Long actingFacultyId = actingFaculty == null ? null : actingFaculty.getId();
         try {
             switch (action == null ? "" : action.trim().toLowerCase()) {
-                case "shortlist" -> facade.shortlist(applicationId);
-                case "interview" -> facade.scheduleInterview(applicationId);
-                case "accept" -> facade.accept(applicationId);
-                case "reject" -> facade.reject(applicationId);
+                case "shortlist" -> facade.shortlist(applicationId, actingFacultyId);
+                case "interview" -> facade.scheduleInterview(applicationId, actingFacultyId);
+                case "accept" -> facade.accept(applicationId, actingFacultyId);
+                case "reject" -> facade.reject(applicationId, actingFacultyId);
                 default -> throw new com.researchmatch.config.InvalidRequestException(
                         "Unknown transition: " + action);
             }
