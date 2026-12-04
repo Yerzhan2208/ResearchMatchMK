@@ -23,6 +23,7 @@ Issue), 24 (branch per Issue), 25–26 (failing regression test **before** the f
 | Of which closed by a merged PR carrying `Closes #N` | **32** (#18 is the exception, see §5) |
 | Of which closed by a PR that stated the fix but carried no `Closes` trailer | **1** (#18 - see §5) |
 | Pull requests merged into `main` | **34** (merge commits #1-#73, of which 19 carry bug fixes; see §4) |
+| Who actually fixed the 19 round-2/3/4 Issues | **Member 1: 17 · Member 2: 1 · Member 3: 1** — the `Assignee` column records routing, not authorship (§4b) |
 | Suspected defects retracted during investigation before filing | **2** (see §5.4) |
 | Verification on `main` @ `b2a13de` | `mvn clean verify` — **779 tests, 0 failures, 0 errors** |
 | Line coverage | **100 %** (2,084 / 2,084) — the 100 % policy target is now met |
@@ -103,20 +104,20 @@ further defects were found (#33 and #37 held documentation only). Every one was 
 fields, assigned to the owner of the affected package, fixed on its own branch with a failing test first, and
 merged through a reviewed PR.
 
-| # | Title | Severity | Owner | Fix PR |
-| --- | --- | --- | --- | --- |
-| [#38](https://github.com/Yerzhan2208/ResearchMatchMK/issues/38) | Pipeline transitions have no actor check: a STUDENT can accept their own application | Critical (recruitment integrity) | Member 4 | #53 |
-| [#39](https://github.com/Yerzhan2208/ResearchMatchMK/issues/39) | `GET /api/students/{id}/...` leaks any student's applications and matches | Critical (privacy) | Member 4 | #52 |
-| [#40](https://github.com/Yerzhan2208/ResearchMatchMK/issues/40) | `POST /api/profile/import` trusts a caller-supplied GitHub handle | Critical (privacy) | Member 4 | #52 |
-| [#41](https://github.com/Yerzhan2208/ResearchMatchMK/issues/41) | Demo student identity split across two constants and borrows another student's handle | Normal | Member 4 | #55 |
-| [#42](https://github.com/Yerzhan2208/ResearchMatchMK/issues/42) | H2 web console enabled on the public port with a blank `sa` password | Major (security) | Member 1 | #55 |
-| [#43](https://github.com/Yerzhan2208/ResearchMatchMK/issues/43) | Saving a duplicate e-mail returns a 500 instead of a form error | Normal | Member 4 | #56 |
-| [#44](https://github.com/Yerzhan2208/ResearchMatchMK/issues/44) | Professor board shows `Application #N` instead of name, opportunity and statement | Normal | Member 4 | #51 |
-| [#45](https://github.com/Yerzhan2208/ResearchMatchMK/issues/45) | Only the lowest-id faculty is reachable | Normal | Member 4 | #56 |
-| [#46](https://github.com/Yerzhan2208/ResearchMatchMK/issues/46) | Fit score is unreadable: a perfect match scores about 32 % | Normal | Member 2 | #54 |
-| [#47](https://github.com/Yerzhan2208/ResearchMatchMK/issues/47) | `maxApplicants` is stored and displayed but never enforced | Major | Member 3 | #50 |
-| [#48](https://github.com/Yerzhan2208/ResearchMatchMK/issues/48) | Profile UI: invalid e-mail accepted, blank Year/Hours nulled | Normal | Member 4 | #56 |
-| [#49](https://github.com/Yerzhan2208/ResearchMatchMK/issues/49) | Faculty candidate filter ignores claimed skills | Normal | Member 4 | #51 |
+| # | Title | Severity | Routed to (owner) | Fix PR | Commit author |
+| --- | --- | --- | --- | --- | --- |
+| [#38](https://github.com/Yerzhan2208/ResearchMatchMK/issues/38) | Pipeline transitions have no actor check: a STUDENT can accept their own application | Critical (recruitment integrity) | Member 4 | #53 | Member 1 |
+| [#39](https://github.com/Yerzhan2208/ResearchMatchMK/issues/39) | `GET /api/students/{id}/...` leaks any student's applications and matches | Critical (privacy) | Member 4 | #52 | Member 1 |
+| [#40](https://github.com/Yerzhan2208/ResearchMatchMK/issues/40) | `POST /api/profile/import` trusts a caller-supplied GitHub handle | Critical (privacy) | Member 4 | #52 | Member 1 |
+| [#41](https://github.com/Yerzhan2208/ResearchMatchMK/issues/41) | Demo student identity split across two constants and borrows another student's handle | Normal | Member 4 | #55 | Member 1 |
+| [#42](https://github.com/Yerzhan2208/ResearchMatchMK/issues/42) | H2 web console enabled on the public port with a blank `sa` password | Major (security) | Member 1 | #55 | Member 1 |
+| [#43](https://github.com/Yerzhan2208/ResearchMatchMK/issues/43) | Saving a duplicate e-mail returns a 500 instead of a form error | Normal | Member 4 | #56 | Member 1 |
+| [#44](https://github.com/Yerzhan2208/ResearchMatchMK/issues/44) | Professor board shows `Application #N` instead of name, opportunity and statement | Normal | Member 4 | #51 | Member 1 |
+| [#45](https://github.com/Yerzhan2208/ResearchMatchMK/issues/45) | Only the lowest-id faculty is reachable | Normal | Member 4 | #56 | Member 1 |
+| [#46](https://github.com/Yerzhan2208/ResearchMatchMK/issues/46) | Fit score is unreadable: a perfect match scores about 32 % | Normal | Member 2 | #54 | Member 2 |
+| [#47](https://github.com/Yerzhan2208/ResearchMatchMK/issues/47) | `maxApplicants` is stored and displayed but never enforced | Major | Member 3 | #50 | Member 3 |
+| [#48](https://github.com/Yerzhan2208/ResearchMatchMK/issues/48) | Profile UI: invalid e-mail accepted, blank Year/Hours nulled | Normal | Member 4 | #56 | Member 1 |
+| [#49](https://github.com/Yerzhan2208/ResearchMatchMK/issues/49) | Faculty candidate filter ignores claimed skills | Normal | Member 4 | #51 | Member 1 |
 
 **Two findings worth reading in the code.**
 
@@ -133,17 +134,21 @@ merged through a reviewed PR.
 A full audit against `AGENTS.md` and `Docs/integration-contracts.md`, performed on the packaged jar rather
 than on the tests, filed nine further defects. **Seven are closed**; two remain open and are carried into §2d.
 
-| # | Title | Severity | Owner | PR | Status |
-| --- | --- | --- | --- | --- | --- |
-| [#57](https://github.com/Yerzhan2208/ResearchMatchMK/issues/57) | A STUDENT session can publish an opportunity attributed to a professor | Major | Member 4 | #71 | **closed** |
-| [#58](https://github.com/Yerzhan2208/ResearchMatchMK/issues/58) | The professor view can write to the student: apply, edit profile, import skills | Major | Member 4 | #72 | **closed** |
-| [#59](https://github.com/Yerzhan2208/ResearchMatchMK/issues/59) | A too-long name is reported as "e-mail already registered" (regression from #43) | Normal | Member 4 | #69 | **closed** |
-| [#60](https://github.com/Yerzhan2208/ResearchMatchMK/issues/60) | Academic year is not validated: -5, 0 and 8 are accepted | Normal | Member 4 | #68 | **closed** |
-| [#61](https://github.com/Yerzhan2208/ResearchMatchMK/issues/61) | `DataSeeder` intermittently aborts startup with a duplicate demo student | Major | Member 3 | — | **open** (§2d) |
-| [#62](https://github.com/Yerzhan2208/ResearchMatchMK/issues/62) | First-visit redirect puts the session id in the URL (`;jsessionid=`) | Normal | Member 4 | #66 | **closed** |
-| [#63](https://github.com/Yerzhan2208/ResearchMatchMK/issues/63) | The faculty candidate view is always empty on a fresh checkout | Minor | Member 3 | — | **open** (§2d) |
-| [#64](https://github.com/Yerzhan2208/ResearchMatchMK/issues/64) | This register and the verdict doc were stale | Minor | Member 1 | #70, this revision | **closed** |
-| [#65](https://github.com/Yerzhan2208/ResearchMatchMK/issues/65) | `WebController` still catches `UnsupportedOperationException` for a long-implemented engine | Minor | Member 4 | #67 | **closed** |
+| # | Title | Severity | Routed to (owner) | PR | Commit author | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| [#57](https://github.com/Yerzhan2208/ResearchMatchMK/issues/57) | A STUDENT session can publish an opportunity attributed to a professor | Major | Member 4 | #71 | Member 1 | **closed** |
+| [#58](https://github.com/Yerzhan2208/ResearchMatchMK/issues/58) | The professor view can write to the student: apply, edit profile, import skills | Major | Member 4 | #72 | Member 1 | **closed** |
+| [#59](https://github.com/Yerzhan2208/ResearchMatchMK/issues/59) | A too-long name is reported as "e-mail already registered" (regression from #43) | Normal | Member 4 | #69 | Member 1 | **closed** |
+| [#60](https://github.com/Yerzhan2208/ResearchMatchMK/issues/60) | Academic year is not validated: -5, 0 and 8 are accepted | Normal | Member 4 | #68 | Member 1 | **closed** |
+| [#61](https://github.com/Yerzhan2208/ResearchMatchMK/issues/61) | `DataSeeder` intermittently aborts startup with a duplicate demo student | Major | Member 3 | — | — | **open** (§2d) |
+| [#62](https://github.com/Yerzhan2208/ResearchMatchMK/issues/62) | First-visit redirect puts the session id in the URL (`;jsessionid=`) | Normal | Member 4 | #66 | Member 1 | **closed** |
+| [#63](https://github.com/Yerzhan2208/ResearchMatchMK/issues/63) | The faculty candidate view is always empty on a fresh checkout | Minor | Member 3 | — | — | **open** (§2d) |
+| [#64](https://github.com/Yerzhan2208/ResearchMatchMK/issues/64) | This register and the verdict doc were stale | Minor | Member 1 | #70 | Member 1 | **closed** |
+| [#65](https://github.com/Yerzhan2208/ResearchMatchMK/issues/65) | `WebController` still catches `UnsupportedOperationException` for a long-implemented engine | Minor | Member 4 | #67 | Member 1 | **closed** |
+
+The routing column is the `AGENTS.md` §2 ownership decision; the author column is who actually wrote the fix.
+They agree for #61/#63/#47 only. See §4b.
+
 
 
 ### What the audit confirmed holds
@@ -413,34 +418,72 @@ behaviour from the integration contract, **Actual** is what the code did before 
 
 ## 4. Fix pull requests
 
-| PR | Branch | Closes | Author | Commits | Merged |
+**"Author" below is who wrote the commits on the branch, read from `git log --no-merges <merge>^1..<merge>`,
+not who is credited in the Issue's `Assignee` field.** The two disagree for most of rounds 2-4; see §4b.
+
+| PR | Branch | Closes | Author (commit author) | Commits | Merged |
 | --- | --- | --- | --- | --- | --- |
-| [#28](https://github.com/Yerzhan2208/ResearchMatchMK/pull/28) | `fix/issue-26-coverage-tooling-docs` | #26 | Member 5 | `aabe96d` | 27 Nov 05:16 |
-| [#30](https://github.com/Yerzhan2208/ResearchMatchMK/pull/30) | `fix/semantic-synonyms-skill-text` | #29 | Member 5 | `1ba0170` | 27 Nov 05:43 |
-| [#31](https://github.com/Yerzhan2208/ResearchMatchMK/pull/31) | `refactor/shared-evidence-confidence` | #27 | Member 1 | `1c40e74` | 27 Nov 05:33 |
-| [#34](https://github.com/Yerzhan2208/ResearchMatchMK/pull/34) | `fix/member4-assigned-issues` | #16, #17, #22, #23, #24 | Member 4 | `50a134c`, `cf8b331` | 27 Nov 06:21 |
-| [#35](https://github.com/Yerzhan2208/ResearchMatchMK/pull/35) | `fix/scoring-normalization` | #19, #20, #32 | Member 2 | `932a566`, `9dc609a`, `c3d9fc4`, `8357d61`, `06971b8` | 27 Nov 06:28 |
-| [#36](https://github.com/Yerzhan2208/ResearchMatchMK/pull/36) | `fix/adapters-issue-21-25` | #21, #25 | Member 1 | `861a2d6`, `3ab943a` | 27 Nov 06:36 |
+| [#28](https://github.com/Yerzhan2208/ResearchMatchMK/pull/28) | `fix/issue-26-coverage-tooling-docs` | #26 | Member 5 | `aabe96d` | 27 Nov |
+| [#30](https://github.com/Yerzhan2208/ResearchMatchMK/pull/30) | `fix/semantic-synonyms-skill-text` | #29 | Member 5 | `1ba0170` | 27 Nov |
+| [#31](https://github.com/Yerzhan2208/ResearchMatchMK/pull/31) | `refactor/shared-evidence-confidence` | #27 | Member 1 | `1c40e74` | 27 Nov |
+| [#34](https://github.com/Yerzhan2208/ResearchMatchMK/pull/34) | `fix/member4-assigned-issues` | #16, #17, #22, #23, #24 | Member 4 | `50a134c`, `cf8b331` | 27 Nov |
+| [#35](https://github.com/Yerzhan2208/ResearchMatchMK/pull/35) | `fix/scoring-normalization` | #19, #20, #32 | Member 2 | `932a566`, `9dc609a`, `c3d9fc4`, `8357d61`, `06971b8` | 27 Nov |
+| [#36](https://github.com/Yerzhan2208/ResearchMatchMK/pull/36) | `fix/adapters-issue-21-25` | #21, #25 | Member 1 | `861a2d6`, `3ab943a` | 27 Nov |
 
 **Rounds 2-4** (merged 27 Nov - 4 Dec):
 
-| PR | Branch | Closes | Author | Merged |
-| --- | --- | --- | --- | --- |
-| [#50](https://github.com/Yerzhan2208/ResearchMatchMK/pull/50) | `member3/adapters-seeder` | #47 | Member 3 | 4 Dec |
-| [#51](https://github.com/Yerzhan2208/ResearchMatchMK/pull/51) | `fix/member4-assigned-issues` (2) | #44, #49 | Member 4 | 4 Dec |
-| [#52](https://github.com/Yerzhan2208/ResearchMatchMK/pull/52) | `fix/api-student-scoping` | #39, #40 | Member 4 | 4 Dec |
-| [#53](https://github.com/Yerzhan2208/ResearchMatchMK/pull/53) | `fix/faculty-only-transitions` | #38 | Member 4 | 4 Dec |
-| [#54](https://github.com/Yerzhan2208/ResearchMatchMK/pull/54) | `fix/issue-46-coverage-score` | #46 | Member 2 | 4 Dec |
-| [#55](https://github.com/Yerzhan2208/ResearchMatchMK/pull/55) | `fix/h2-console-and-demo-identity` | #41, #42 | Member 1 | 4 Dec |
-| [#56](https://github.com/Yerzhan2208/ResearchMatchMK/pull/56) | `fix/profile-validation-and-faculty-switcher` | #43, #45, #48 | Member 4 | 4 Dec |
-| [#66](https://github.com/Yerzhan2208/ResearchMatchMK/pull/66) | `fix/session-id-in-url` | #62 | Member 4 | 4 Dec |
-| [#67](https://github.com/Yerzhan2208/ResearchMatchMK/pull/67) | `fix/remove-vestigial-catch` | #65 | Member 4 | 4 Dec |
-| [#68](https://github.com/Yerzhan2208/ResearchMatchMK/pull/68) | `fix/academic-year-validation` | #60 | Member 4 | 4 Dec |
-| [#69](https://github.com/Yerzhan2208/ResearchMatchMK/pull/69) | `fix/duplicate-email-message` | #59 | Member 4 | 4 Dec |
-| [#70](https://github.com/Yerzhan2208/ResearchMatchMK/pull/70) | `docs/refresh-bug-report-register` | #64 | Member 1 | 4 Dec |
-| [#71](https://github.com/Yerzhan2208/ResearchMatchMK/pull/71) | `fix/opportunity-role-gate` | #57 | Member 4 | 4 Dec |
-| [#72](https://github.com/Yerzhan2208/ResearchMatchMK/pull/72) | `fix/student-endpoint-role-gates` | #58 | Member 4 | 4 Dec |
-| [#73](https://github.com/Yerzhan2208/ResearchMatchMK/pull/73) | `docs/requirements-audit-note` | — (documentation) | Member 5 | 4 Dec |
+| PR | Branch | Closes | Author (commit author) | Merged by | Merged |
+| --- | --- | --- | --- | --- | --- |
+| [#50](https://github.com/Yerzhan2208/ResearchMatchMK/pull/50) | `member3/adapters-seeder` | #47 | **Member 3** | Aidyn (self) | 4 Dec |
+| [#51](https://github.com/Yerzhan2208/ResearchMatchMK/pull/51) | `fix/professor-board-and-candidate-filter` | #44, #49 | **Member 1** | Yerzhan | 4 Dec |
+| [#52](https://github.com/Yerzhan2208/ResearchMatchMK/pull/52) | `fix/api-student-scoping` | #39, #40 | **Member 1** | Yerzhan | 4 Dec |
+| [#53](https://github.com/Yerzhan2208/ResearchMatchMK/pull/53) | `fix/faculty-only-transitions` | #38 | **Member 1** | Yerzhan | 4 Dec |
+| [#54](https://github.com/Yerzhan2208/ResearchMatchMK/pull/54) | `fix/issue-46-coverage-score` | #46 | **Member 2** | m11ntt (self) | 4 Dec |
+| [#55](https://github.com/Yerzhan2208/ResearchMatchMK/pull/55) | `fix/h2-console-and-demo-identity` | #41, #42 | **Member 1** | Yerzhan | 4 Dec |
+| [#56](https://github.com/Yerzhan2208/ResearchMatchMK/pull/56) | `fix/profile-validation-and-faculty-switcher` | #43, #45, #48 | **Member 1** | Yerzhan | 4 Dec |
+| [#66](https://github.com/Yerzhan2208/ResearchMatchMK/pull/66) | `fix/session-id-in-url` | #62 | **Member 1** | Yerzhan | 4 Dec |
+| [#67](https://github.com/Yerzhan2208/ResearchMatchMK/pull/67) | `fix/remove-vestigial-catch` | #65 | **Member 1** | Yerzhan | 4 Dec |
+| [#68](https://github.com/Yerzhan2208/ResearchMatchMK/pull/68) | `fix/academic-year-validation` | #60 | **Member 1** | Yerzhan | 4 Dec |
+| [#69](https://github.com/Yerzhan2208/ResearchMatchMK/pull/69) | `fix/duplicate-email-message` | #59 | **Member 1** | Yerzhan | 4 Dec |
+| [#70](https://github.com/Yerzhan2208/ResearchMatchMK/pull/70) | `docs/refresh-bug-report-register` | #64 | **Member 1** | Yerzhan | 4 Dec |
+| [#71](https://github.com/Yerzhan2208/ResearchMatchMK/pull/71) | `fix/opportunity-role-gate` | #57 | **Member 1** | Yerzhan | 4 Dec |
+| [#72](https://github.com/Yerzhan2208/ResearchMatchMK/pull/72) | `fix/student-endpoint-role-gates` | #58 | **Member 1** | Yerzhan | 4 Dec |
+| [#73](https://github.com/Yerzhan2208/ResearchMatchMK/pull/73) | `docs/requirements-audit-note` | — (documentation) | **Member 1** | Yerzhan | 4 Dec |
+
+### 4b. Attribution: who actually fixed what
+
+The `Assignee` column in §2b and §2c was the *routing* decision — the member who owns the affected package
+under `AGENTS.md` §2 — not a record of who wrote the patch. Checking `git log` shows the two diverge badly
+from PR #51 onward:
+
+| Member | Issues **assigned** (rounds 2-4) | Issues **fixed** (commit author) |
+| --- | --- | --- |
+| Member 1 | 2 (#42, #64) | **17** (#38-#45, #48, #49, #57-#60, #62, #64, #65) |
+| Member 2 | 1 (#46) | 1 (#46) |
+| Member 3 | 1 (#47) | 1 (#47) |
+| Member 4 | 13 (#38-#45, #48, #49, #57, #58, #62, #65) | **0** |
+| Member 5 | 0 | 0 |
+
+Across all rounds the split is Member 1 **20**, Member 4 5, Member 2 4, Member 5 2, Member 3 1 — a very
+different picture from the assignment column, which routes 13 of 19 rounds-2-4 Issues to Member 4.
+
+**Every commit in `9f0b77a..315b0cc` has a single author: Member 1** (8 non-merge commits). Member 4 wrote
+nothing between round 1 and the end, although thirteen round-2/3/4 Issues were assigned to their package.
+Round 1 was genuinely shared: `0xZgetsu` 9 commits, `m11ntt` 8, `iamoidn` 5, `Yerzhan` 13 (two accounts),
+`rauaan` 2.
+
+**Why this matters for the report.** The register's earlier revision described ownership as "routing", which was
+accurate as a description of the process but read as a description of the contribution. For a graded
+contribution log, the two cannot be left conflated. Two honest options, and this revision takes the second:
+
+1. Re-title the column "Routed to" and leave `Assignee` as-is — cheapest, but still implies Member 4 did the work.
+2. **State both, in separate columns** — which is what §2b, §2c and this table now do.
+
+The merge commits also do not record reviewers accurately: except #50 and #54 (merged by their own authors),
+every PR was merged by Member 1 under an admin bypass of the "changes must go through a PR" rule, so the
+git history shows no independent second-member review for those. §5.7 records this rather than leaving the
+report claiming a review process it cannot evidence.
+
 
 Each PR's body carried the lecture-aligned description: what broke, the reproduction, the expected vs actual
 result, the tests added, the verification output, and an explicit note on ownership so the right member
@@ -517,6 +560,13 @@ Recorded because a bug report that only lists successes is not a report.
    and a test masking a `null` ternary arm. That review's write-up (`Docs/verdict-member2-member5.md`) has been
    retired now that its findings are recorded here and closed in the code; this register covers Issues only, so
    those three are outside its count.
+7. **The merge history does not evidence an independent review.** §1 step 6 says each PR was "reviewed by a
+   second member", and for round 1 that is true of the *authorship* (five people committed), but the git
+   history cannot show a review: every PR except #50 and #54 was merged by Member 1, and almost all of them
+   under an admin bypass of `main`'s "changes must go through a pull request" rule. GitHub records no
+   approving review on those merge commits. #50 (Member 3) and #54 (Member 2) were merged by their own authors.
+   The claim in §1 step 6 is therefore **process intent, not recorded fact**, and §4b lists the commit authors
+   so a reader can weigh it.
 
 ---
 
@@ -552,10 +602,13 @@ is evidence only if someone asked what it should have asserted.
 query-string bug was only obvious from running the four URL forms. #25's fix also looked correct twice before a
 direct probe showed `https://github.com` returning `https:` — an unexpected input refused the fix and settled it.
 
-**Ownership routing was accurate but uneven.** The git history mapped cleanly onto `AGENTS.md` §2, which is
-why every Issue landed with the member who wrote the code. The load, however, was lopsided — Member 4 received
-6 of the first 14, and 9 across rounds 2-4. #17, #18 and #22 shared one root cause (a detached-entity rebuild)
-and were fixed together in one commit, which is the right shape for a related cluster.
+**Ownership routing was accurate but uneven, and routing was not authorship.** The git history mapped cleanly
+onto `AGENTS.md` §2, which is why every Issue landed with the member who *owns* the code. But from round 2
+onward, the owner of `controllers/` wrote none of the fixes: 13 of the 19 Issues in those rounds were routed to
+Member 4 and 17 of 19 were fixed by Member 1 (§4b). The register recorded the routing as though it were the
+contribution, which is the kind of error a contribution log must not make. #17, #18 and #22 shared one root
+cause (a detached-entity rebuild) and were fixed together in one commit, which is the right shape for a
+related cluster.
 
 **The last stretch of coverage is the most expensive.** Going from 99.81 % to 100 % took nine lines and five
 new tests, and none of them are reachable by any user action — they are guards against states the application
