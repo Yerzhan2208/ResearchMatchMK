@@ -38,11 +38,20 @@ class EvidenceScoreHandlerTest {
         return context.getLayerScores().get(EvidenceScoreHandler.LAYER);
     }
 
-    /** Expected contribution for {@code verifiedMatches} verified skills: (raw/MAX_BONUS) * evidenceWeight. */
+    private static Double coverageScore(MatchContext context) {
+        return context.getLayerScores().get(ScoringWeights.COVERAGE_LAYER);
+    }
+
+    /** Expected contribution for {@code verifiedMatches}: (raw/MAX_BONUS) * evidenceWeight * TIE_BREAK. */
     private static double expected(int verifiedMatches) {
         double raw = Math.min(verifiedMatches * EvidenceScoreHandler.BONUS_PER_VERIFIED_SKILL,
                 EvidenceScoreHandler.MAX_BONUS);
-        return (raw / EvidenceScoreHandler.MAX_BONUS) * ScoringWeights.DEFAULT_EVIDENCE_WEIGHT;
+        return (raw / EvidenceScoreHandler.MAX_BONUS) * ScoringWeights.DEFAULT_EVIDENCE_WEIGHT
+                * ScoringWeights.TIE_BREAK;
+    }
+
+    private static Set<String> set(String... values) {
+        return new LinkedHashSet<>(java.util.List.of(values));
     }
 
     // ---------------------------------------------------------------- normal
@@ -128,7 +137,86 @@ class EvidenceScoreHandlerTest {
                 student(Set.of(), Set.of("Java")),
                 opportunity(Set.of("Java"), Set.of()));
 
-        assertThat(context.getTotalScore()).isEqualTo(score(context));
+        assertThat(context.getTotalScore()).isCloseTo(score(context) + coverageScore(context),
+                org.assertj.core.data.Offset.offset(1e-9));
+    }
+
+    // ---------------------------------------------------------------- coverage (issue #46)
+
+    @Test
+    void fullCoverageRecordsTheWholeCoverageShare() {
+        MatchContext context = evaluate(
+                student(Set.of("Python", "NLP", "Pandas"), Set.of()),
+                opportunity(Set.of("Python"), Set.of("NLP", "Pandas")));
+
+        assertThat(coverageScore(context))
+                .isCloseTo(1.0 - ScoringWeights.TIE_BREAK, org.assertj.core.data.Offset.offset(1e-9));
+    }
+
+    @Test
+    void noCoverageRecordsZero() {
+        MatchContext context = evaluate(
+                student(Set.of(), Set.of()),
+                opportunity(Set.of("Python"), Set.of("NLP")));
+
+        assertThat(coverageScore(context)).isEqualTo(0.0);
+    }
+
+    @Test
+    void noListedSkillsRecordsNoCoverageLayer() {
+        MatchContext context = evaluate(student(Set.of("Java"), Set.of()), opportunity(Set.of(), Set.of()));
+
+        assertThat(context.getLayerScores()).doesNotContainKey(ScoringWeights.COVERAGE_LAYER);
+    }
+
+    @Test
+    void coverageWeighsRequiredAndPreferredShares() {
+        double requiredOnly = EvidenceScoreHandler.coverage(set("python"), set("nlp", "pandas"), set("python"));
+        double preferredOnly = EvidenceScoreHandler.coverage(set("python"), set("nlp", "pandas"), set("nlp"));
+        double all = EvidenceScoreHandler.coverage(set("python"), set("nlp", "pandas"),
+                set("python", "nlp", "pandas"));
+
+        assertThat(requiredOnly).isCloseTo(ScoringWeights.REQUIRED_SHARE, org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(preferredOnly).isCloseTo(ScoringWeights.PREFERRED_SHARE / 2,
+                org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(all).isCloseTo(1.0, org.assertj.core.data.Offset.offset(1e-9));
+    }
+
+    @Test
+    void coverageGivesTheWholeWeightToTheOnlyListedKind() {
+        assertThat(EvidenceScoreHandler.coverage(set("a", "b"), set(), set("a"))).isEqualTo(0.5);
+        assertThat(EvidenceScoreHandler.coverage(set(), set("a", "b", "c", "d"), set("a"))).isEqualTo(0.25);
+        assertThat(EvidenceScoreHandler.coverage(set(), set(), set("a"))).isEqualTo(0.0);
+    }
+
+    @Test
+    void skillListedAsBothRequiredAndPreferredCountsAsRequiredOnly() {
+        // "python" is in both sets, so preferred-only is empty and required carries the whole weight.
+        assertThat(EvidenceScoreHandler.coverage(set("python"), set("python"), set("python"))).isEqualTo(1.0);
+        assertThat(EvidenceScoreHandler.coverage(set("python"), set("python", "nlp"), set("python")))
+                .isCloseTo(ScoringWeights.REQUIRED_SHARE, org.assertj.core.data.Offset.offset(1e-9));
+    }
+
+    @Test
+    void nullConfigFallsBackToTheSingleton() {
+        EvidenceScoreHandler nullConfig = new EvidenceScoreHandler(null);
+        MatchContext context = new MatchContext(student(Set.of(), Set.of("Java")),
+                opportunity(Set.of("Java"), Set.of()));
+
+        nullConfig.evaluate(context);
+
+        assertThat(score(context)).isCloseTo(expected(1), org.assertj.core.data.Offset.offset(1e-9));
+    }
+
+    @Test
+    void hasSkillRequirementsIgnoresNullAndBlankEntries() {
+        Set<String> blanks = new LinkedHashSet<>();
+        blanks.add(null);
+        blanks.add("  ");
+
+        assertThat(EvidenceScoreHandler.hasSkillRequirements(opportunity(blanks, null))).isFalse();
+        assertThat(EvidenceScoreHandler.hasSkillRequirements(opportunity(null, Set.of("NLP")))).isTrue();
+        assertThat(EvidenceScoreHandler.hasSkillRequirements(opportunity(Set.of("Java"), null))).isTrue();
     }
 
     // ---------------------------------------------------------------- edge cases
