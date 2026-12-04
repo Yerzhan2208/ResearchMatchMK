@@ -276,6 +276,7 @@ class ApiControllerTest {
 
     @Test
     void createOpportunityWithNullRequestDirectlyThrowsInvalidRequest() {
+        when(session.getRole()).thenReturn(DemoRoleSession.Role.PROFESSOR);
         when(session.currentFaculty()).thenReturn(faculty());
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> new ApiController(facade, session).createOpportunity(null))
@@ -296,6 +297,7 @@ class ApiControllerTest {
 
     @Test
     void createOpportunityReturnsCreated() throws Exception {
+        when(session.getRole()).thenReturn(DemoRoleSession.Role.PROFESSOR);
         when(session.currentFaculty()).thenReturn(faculty());
         Opportunity saved = new Opportunity(10L, 3L, "NLP", "d");
         when(facade.saveOpportunity(any(Opportunity.class))).thenReturn(saved);
@@ -309,7 +311,25 @@ class ApiControllerTest {
     }
 
     @Test
+    void createOpportunityFromAStudentSessionIsForbidden() throws Exception {
+        // Issue #57: publishing is a professor action. A STUDENT session used to get 201, attributed to the
+        // seeded professor, because only currentFaculty() was consulted.
+        when(session.getRole()).thenReturn(DemoRoleSession.Role.STUDENT);
+        when(session.currentFaculty()).thenReturn(faculty());
+
+        mvc.perform(post("/api/opportunities")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Student-made opp\",\"requiredSkills\":[\"Rust\"],"
+                                + "\"hoursPerWeek\":3,\"compensationType\":\"PAID\","
+                                + "\"beginnerFriendly\":true,\"maxApplicants\":9}"))
+                .andExpect(status().isForbidden());
+
+        verify(facade, never()).saveOpportunity(any(Opportunity.class));
+    }
+
+    @Test
     void createOpportunityWithoutFacultyIs404() throws Exception {
+        when(session.getRole()).thenReturn(DemoRoleSession.Role.PROFESSOR);
         when(session.currentFaculty()).thenReturn(null);
         mvc.perform(post("/api/opportunities")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -319,6 +339,7 @@ class ApiControllerTest {
 
     @Test
     void createOpportunityInvalidBuildIsBadRequest() throws Exception {
+        when(session.getRole()).thenReturn(DemoRoleSession.Role.PROFESSOR);
         when(session.currentFaculty()).thenReturn(faculty());
         // Blank title -> OpportunityBuilder throws InvalidRequestException
         mvc.perform(post("/api/opportunities")
@@ -329,6 +350,7 @@ class ApiControllerTest {
 
     @Test
     void createOpportunityWithNullBodyIsBadRequest() throws Exception {
+        when(session.getRole()).thenReturn(DemoRoleSession.Role.PROFESSOR);
         when(session.currentFaculty()).thenReturn(faculty());
         mvc.perform(post("/api/opportunities")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -381,6 +403,7 @@ class ApiControllerTest {
 
     @Test
     void createOpportunityWithNullSkillListsIsAccepted() throws Exception {
+        when(session.getRole()).thenReturn(DemoRoleSession.Role.PROFESSOR);
         when(session.currentFaculty()).thenReturn(faculty());
         Opportunity saved = new Opportunity(11L, 3L, "NLP", "d");
         when(facade.saveOpportunity(any(Opportunity.class))).thenReturn(saved);
@@ -475,6 +498,7 @@ class ApiControllerTest {
 
     @Test
     void duplicateExceptionMapsToBadRequest() throws Exception {
+        when(session.getRole()).thenReturn(DemoRoleSession.Role.PROFESSOR);
         when(session.currentFaculty()).thenReturn(faculty());
         when(facade.saveOpportunity(any())).thenThrow(new DuplicateEntityException("dup"));
         mvc.perform(post("/api/opportunities")
