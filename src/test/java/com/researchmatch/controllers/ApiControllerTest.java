@@ -148,6 +148,7 @@ class ApiControllerTest {
     @Test
     void matchDelegates() throws Exception {
         MatchResult match = new MatchResult(1L, 7L, 10L);
+        when(session.currentStudent()).thenReturn(student());
         when(facade.match(7L, 10L)).thenReturn(match);
         mvc.perform(get("/api/students/7/matches/10"))
                 .andExpect(status().isOk())
@@ -207,6 +208,7 @@ class ApiControllerTest {
 
     @Test
     void applicationsListDelegates() throws Exception {
+        when(session.currentStudent()).thenReturn(student());
         when(facade.applicationsForStudent(7L)).thenReturn(List.of(new Application(1L, 7L, 10L)));
         mvc.perform(get("/api/students/7/applications"))
                 .andExpect(status().isOk())
@@ -216,15 +218,33 @@ class ApiControllerTest {
     @Test
     void transitionRoutesToFacade() throws Exception {
         Application app = new Application(1L, 7L, 10L);
-        when(facade.shortlist(1L)).thenReturn(app);
-        when(facade.scheduleInterview(1L)).thenReturn(app);
-        when(facade.accept(1L)).thenReturn(app);
-        when(facade.reject(1L)).thenReturn(app);
+        FacultyProfile faculty = new FacultyProfile();
+        faculty.setId(3L);
+        when(session.isStudentView()).thenReturn(false);
+        when(session.currentFaculty()).thenReturn(faculty);
+        when(facade.shortlist(1L, 3L)).thenReturn(app);
+        when(facade.scheduleInterview(1L, 3L)).thenReturn(app);
+        when(facade.accept(1L, 3L)).thenReturn(app);
+        when(facade.reject(1L, 3L)).thenReturn(app);
 
         for (String action : List.of("shortlist", "interview", "accept", "reject")) {
             mvc.perform(post("/api/applications/1/transition").param("action", action))
                     .andExpect(status().isOk());
         }
+    }
+
+    @Test
+    void transitionFromAStudentSessionIsForbidden() throws Exception {
+        // Hiring moves are professor-only: a student session supplies no actor and gets 403 (issue #38).
+        when(session.isStudentView()).thenReturn(true);
+        when(facade.accept(1L, null))
+                .thenThrow(new com.researchmatch.config.AccessDeniedException("Only a professor"));
+
+        mvc.perform(post("/api/applications/1/transition").param("action", "accept"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Only a professor"));
+
+        verify(facade, never()).accept(eq(1L), eq(3L));
     }
 
     @Test
@@ -264,7 +284,9 @@ class ApiControllerTest {
 
     @Test
     void transitionIllegalStateIsBadRequest() throws Exception {
-        when(facade.shortlist(2L)).thenThrow(new com.researchmatch.config.IllegalStateTransitionException("no"));
+        when(session.isStudentView()).thenReturn(false);
+        when(session.currentFaculty()).thenReturn(faculty());
+        when(facade.shortlist(2L, 3L)).thenThrow(new com.researchmatch.config.IllegalStateTransitionException("no"));
         mvc.perform(post("/api/applications/2/transition").param("action", "shortlist"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("no"));
@@ -417,7 +439,9 @@ class ApiControllerTest {
 
     @Test
     void importSkillsDelegates() throws Exception {
-        when(session.currentStudent()).thenReturn(student());
+        StudentProfile owner = student();
+        owner.setGithubUsername("octocat");
+        when(session.currentStudent()).thenReturn(owner);
         when(facade.importSkills(7L, "github", "octocat"))
                 .thenReturn(List.of(new SkillEvidence(1L, 7L, "Java", "r", "s")));
         mvc.perform(post("/api/profile/import").param("source", "github").param("handle", "octocat"))
@@ -462,8 +486,9 @@ class ApiControllerTest {
 
     @Test
     void resourceNotFoundMapsTo404() throws Exception {
-        when(facade.match(1L, 2L)).thenThrow(new ResourceNotFoundException("nope"));
-        mvc.perform(get("/api/students/1/matches/2"))
+        when(session.currentStudent()).thenReturn(student());
+        when(facade.match(7L, 2L)).thenThrow(new ResourceNotFoundException("nope"));
+        mvc.perform(get("/api/students/7/matches/2"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("nope"));
     }

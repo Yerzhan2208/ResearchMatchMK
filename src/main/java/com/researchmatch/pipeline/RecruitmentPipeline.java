@@ -3,12 +3,14 @@ package com.researchmatch.pipeline;
 import com.researchmatch.config.InvalidRequestException;
 import com.researchmatch.config.ResourceNotFoundException;
 import com.researchmatch.models.Application;
+import com.researchmatch.models.Opportunity;
 import com.researchmatch.repository.ApplicationRepository;
 import com.researchmatch.repository.OpportunityRepository;
 import com.researchmatch.repository.StudentRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 /**
@@ -23,6 +25,9 @@ public class RecruitmentPipeline {
 
     /** Longest application statement accepted, matching the {@code application.statement} column length. */
     public static final int MAX_STATEMENT_LENGTH = 4000;
+
+    /** Message returned when an application is refused because the opportunity is full. */
+    public static final String OPPORTUNITY_FULL_MESSAGE = "This opportunity is no longer accepting applications";
 
     private final ApplicationRepository applicationRepository;
     private final OpportunityRepository opportunityRepository;
@@ -47,7 +52,8 @@ public class RecruitmentPipeline {
      *
      * @return the persisted application, never null
      * @throws ResourceNotFoundException if the student or opportunity does not exist
-     * @throws InvalidRequestException   if the pair was already applied for, or {@code statement} is longer
+     * @throws InvalidRequestException   if the pair was already applied for, the opportunity is at or over its
+     *                                   {@link Opportunity#getMaxApplicants() cap}, or {@code statement} is longer
      *                                   than {@value #MAX_STATEMENT_LENGTH} chars
      */
     @Transactional
@@ -58,9 +64,8 @@ public class RecruitmentPipeline {
         if (studentRepository.findById(studentId).isEmpty()) {
             throw new ResourceNotFoundException("Student " + studentId + " not found");
         }
-        if (opportunityRepository.findById(opportunityId).isEmpty()) {
-            throw new ResourceNotFoundException("Opportunity " + opportunityId + " not found");
-        }
+        Opportunity opportunity = opportunityRepository.findById(opportunityId)
+                .orElseThrow(() -> new ResourceNotFoundException("Opportunity " + opportunityId + " not found"));
         if (statement != null && statement.length() > MAX_STATEMENT_LENGTH) {
             throw new InvalidRequestException(
                     "Statement must be " + MAX_STATEMENT_LENGTH + " characters or fewer");
@@ -71,6 +76,10 @@ public class RecruitmentPipeline {
         if (alreadyApplied) {
             throw new InvalidRequestException(
                     "Student " + studentId + " has already applied to opportunity " + opportunityId);
+        }
+        // Recruitment rule: the opportunity's live cap is enforced here, before any row is written.
+        if (isFull(opportunity)) {
+            throw new InvalidRequestException(OPPORTUNITY_FULL_MESSAGE);
         }
 
         Application application = new Application();
@@ -150,6 +159,24 @@ public class RecruitmentPipeline {
         Application saved = applicationRepository.save(application);
         subject.notifyStatusChanged(saved, from, saved.getStatus());
         return saved;
+    }
+
+    /**
+     * Whether the opportunity has reached its {@link Opportunity#getMaxApplicants() cap}.
+     *
+     * <p>{@code maxApplicants == null} means uncapped, so it is never full. The live count is every
+     * application except {@link Application.Status#REJECTED} ones: a rejected candidate frees a seat again.
+     */
+    private boolean isFull(Opportunity opportunity) {
+        Integer max = opportunity.getMaxApplicants();
+        if (max == null) {
+            return false;
+        }
+        Predicate<Application> counts = existing -> existing.getStatus() != Application.Status.REJECTED;
+        long liveCount = applicationRepository.findByOpportunityId(opportunity.getId()).stream()
+                .filter(counts)
+                .count();
+        return liveCount >= max;
     }
 
     private Application load(Long applicationId) {

@@ -4,6 +4,7 @@ import com.researchmatch.adapters.GitHubSkillAdapter;
 import com.researchmatch.adapters.ImportedEvidence;
 import com.researchmatch.adapters.OpenAlexPublicationAdapter;
 import com.researchmatch.adapters.ResearchDataAdapter;
+import com.researchmatch.config.AccessDeniedException;
 import com.researchmatch.config.AdapterRegistry;
 import com.researchmatch.config.DuplicateEntityException;
 import com.researchmatch.config.InvalidRequestException;
@@ -384,6 +385,18 @@ class ResearchMatchFacadeTest {
         assertThat(facade.recommend(7L, null)).isEmpty();
     }
 
+    @Test
+    void recommendIncludingIneligibleDelegatesAndHandlesNull() {
+        MatchResult rejected = new MatchResult(1L, 7L, 2L);
+        rejected.setEligible(false);
+        when(matchingEngine.rankOpportunitiesIncludingIneligible(7L, "balanced"))
+                .thenReturn(List.of(rejected));
+        assertThat(facade.recommendIncludingIneligible(7L, "balanced")).containsExactly(rejected);
+
+        when(matchingEngine.rankOpportunitiesIncludingIneligible(7L, null)).thenReturn(null);
+        assertThat(facade.recommendIncludingIneligible(7L, null)).isEmpty();
+    }
+
     // ---------------------------------------------------------------- applications
 
     @Test
@@ -412,17 +425,79 @@ class ResearchMatchFacadeTest {
     }
 
     @Test
-    void transitionsDelegateToPipeline() {
+    void transitionsDelegateToPipelineWhenTheFacultyOwnsTheApplication() {
         Application app = new Application(1L, 7L, 2L);
+        Opportunity owned = new Opportunity(2L, 3L, "NLP", "d");
+        when(applicationRepository.findById(1L)).thenReturn(Optional.of(app));
+        when(opportunityRepository.findById(2L)).thenReturn(Optional.of(owned));
         when(recruitmentPipeline.shortlist(1L)).thenReturn(app);
         when(recruitmentPipeline.scheduleInterview(1L)).thenReturn(app);
         when(recruitmentPipeline.accept(1L)).thenReturn(app);
         when(recruitmentPipeline.reject(1L)).thenReturn(app);
 
-        assertThat(facade.shortlist(1L)).isSameAs(app);
-        assertThat(facade.scheduleInterview(1L)).isSameAs(app);
-        assertThat(facade.accept(1L)).isSameAs(app);
-        assertThat(facade.reject(1L)).isSameAs(app);
+        assertThat(facade.shortlist(1L, 3L)).isSameAs(app);
+        assertThat(facade.scheduleInterview(1L, 3L)).isSameAs(app);
+        assertThat(facade.accept(1L, 3L)).isSameAs(app);
+        assertThat(facade.reject(1L, 3L)).isSameAs(app);
+    }
+
+    @Test
+    void transitionsAreDeniedForAFacultyThatDoesNotOwnTheOpportunity() {
+        Application app = new Application(1L, 7L, 2L);
+        Opportunity otherFacultys = new Opportunity(2L, 9L, "NLP", "d");
+        when(applicationRepository.findById(1L)).thenReturn(Optional.of(app));
+        when(opportunityRepository.findById(2L)).thenReturn(Optional.of(otherFacultys));
+
+        assertThatThrownBy(() -> facade.shortlist(1L, 3L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("own opportunities");
+        assertThatThrownBy(() -> facade.scheduleInterview(1L, 3L)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> facade.accept(1L, 3L)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> facade.reject(1L, 3L)).isInstanceOf(AccessDeniedException.class);
+
+        verify(recruitmentPipeline, never()).shortlist(any());
+        verify(recruitmentPipeline, never()).accept(any());
+    }
+
+    @Test
+    void transitionsAreDeniedWithoutAnActingFaculty() {
+        // A student session has no faculty id: the move is refused before anything is loaded (issue #38).
+        assertThatThrownBy(() -> facade.shortlist(1L, null))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("Only a professor");
+
+        verify(recruitmentPipeline, never()).shortlist(any());
+        verify(applicationRepository, never()).findById(any());
+    }
+
+    @Test
+    void ownershipIsFalseForUnknownOrIncompleteRecords() {
+        when(applicationRepository.findById(1L)).thenReturn(Optional.empty());
+        Application noOpportunity = new Application(2L, 7L, null);
+        when(applicationRepository.findById(2L)).thenReturn(Optional.of(noOpportunity));
+        Application orphan = new Application(3L, 7L, 99L);
+        when(applicationRepository.findById(3L)).thenReturn(Optional.of(orphan));
+        when(opportunityRepository.findById(99L)).thenReturn(Optional.empty());
+        Application real = new Application(4L, 7L, 5L);
+        when(applicationRepository.findById(4L)).thenReturn(Optional.of(real));
+        when(opportunityRepository.findById(5L)).thenReturn(Optional.of(new Opportunity(5L, 3L, "t", "d")));
+
+        assertThat(facade.ownsApplication(1L, 3L)).isFalse();
+        assertThat(facade.ownsApplication(2L, 3L)).isFalse();
+        assertThat(facade.ownsApplication(3L, 3L)).isFalse();
+        assertThat(facade.ownsApplication(4L, 3L)).isTrue();
+        assertThat(facade.ownsApplication(4L, 9L)).isFalse();
+        assertThat(facade.ownsApplication(null, 3L)).isFalse();
+        assertThat(facade.ownsApplication(4L, null)).isFalse();
+    }
+
+    @Test
+    void transitionsForAMissingApplicationAreDeniedNotThrownAsNotFound() {
+        // The denial is deliberately uniform so callers cannot probe which application ids exist.
+        when(applicationRepository.findById(404L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> facade.accept(404L, 3L)).isInstanceOf(AccessDeniedException.class);
+        verify(recruitmentPipeline, never()).accept(any());
     }
 
     // ---------------------------------------------------------------- privacy in discoverCandidates

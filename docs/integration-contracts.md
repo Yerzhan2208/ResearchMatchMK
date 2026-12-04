@@ -42,6 +42,7 @@ controllers/ResearchMatchFacade          (Member 4, Facade)
 | `DuplicateEntityException` | `config` | Unique constraint (e-mail). |
 | `InvalidRequestException` | `config` | Bad input (blank, out of range, unknown enum/strategy). |
 | `IllegalStateTransitionException` | `config` | Disallowed recruitment move. |
+| `AccessDeniedException` | `config` | The actor may not perform this operation on this resource (HTTP 403). |
 | `SystemConfigManager` | `repository` | **Singleton.** Use `SystemConfigManager.getInstance()` or inject the bean; both are the same object. |
 
 ### SystemConfigManager
@@ -376,6 +377,7 @@ an application; no other collaborator in this graph can answer that query.
 - either id is null;
 - the statement exceeds `RecruitmentPipeline.MAX_STATEMENT_LENGTH` (4000) characters;
 - **the student already applied to that opportunity.**
+- **the opportunity has reached its `maxApplicants` cap** (see below).
 
 **Duplicate-application rule (one application per `(studentId, opportunityId)` pair).** The rule was
 previously stated only in `ResearchMatchFacade#submitApplication` (Member 4), whose javadoc attributes it to
@@ -388,6 +390,17 @@ this service; it is documented here so both members agree on a single owner. Rat
 
 The check is implemented over `ApplicationRepository#findByStudentId`; it is linear in the student's
 application count. A dedicated finder would be preferable but requires a change to a FROZEN repository.
+
+**Capacity rule (`maxApplicants`).** `submit` refuses with `InvalidRequestException("This opportunity is no
+longer accepting applications")` (constant `RecruitmentPipeline.OPPORTUNITY_FULL_MESSAGE`) when the
+opportunity's live application count is already `>= maxApplicants`. `maxApplicants == null` means uncapped.
+The rule lives in `pipeline/` (AGENTS.md §3.5); the facade passes the rejection through and the controller
+maps it to `400`. Edge semantics: the live count is every application **except `REJECTED`** ones (counted over
+`ApplicationRepository#findByOpportunityId`), so a rejected candidate frees a seat again. Because no
+`WITHDRAWN` status exists (`Application.Status` is `NEW, SHORTLISTED, INTERVIEW, ACCEPTED, REJECTED`), that is
+the "not rejected" rule from issue #47. Boundary tests live in `RecruitmentPipelineTest.Submit`
+(`acceptsAnApplicationExactlyUpToTheCap`, `refusesAnApplicationWhenTheCapIsReached`,
+`countsEveryStatusExceptRejectedSoRejectionsFreeSeats`, `isUncappedWhenMaxApplicantsIsNull`).
 
 ### DataSeeder (Spring bean, `CommandLineRunner`)
 
@@ -432,10 +445,11 @@ List<MatchResult> recommend(Long studentId, String strategyName);
 Application submitApplication(Long studentId, Long opportunityId, String statement);
 List<Application> applicationsForStudent(Long studentId);
 List<StudentProfile> discoverCandidates(Long facultyId); // MUST exclude searchableByFaculty == false
-Application shortlist(Long applicationId);
-Application scheduleInterview(Long applicationId);
-Application accept(Long applicationId);
-Application reject(Long applicationId);
+Application shortlist(Long applicationId, Long actingFacultyId);
+Application scheduleInterview(Long applicationId, Long actingFacultyId);
+Application accept(Long applicationId, Long actingFacultyId);
+Application reject(Long applicationId, Long actingFacultyId);
+boolean ownsApplication(Long applicationId, Long actingFacultyId);
 // helpers
 List<String> importSources();                            // ["github", "openalex"]
 ```
@@ -540,6 +554,7 @@ Circular dependency risk: none. `models`/`repository` ← everyone; `matching` �
 | schema-1 | Added `Opportunity.minAcademicYear` (default `1`, 4-arg constructor preserved) + `OpportunityBuilder.minAcademicYear(Integer)`; documented `StudentProfile.academicYear` (1–4) and the Layer 1 eligibility rule | Member 1 |
 | adapters-1 | Offline mode narrowed to a curated fixture map: unknown handles/author ids return empty instead of hash-derived fabricated evidence; added `ResearchDataAdapter.OFFLINE_SNIPPET_PREFIX` / `FIXTURE_SOURCE_PREFIX` and `ImportedEvidence#isSampleData()` so sample data is visibly labelled; fixture keys aligned with `DataSeeder` (seeded students + Prof. Wei Chan's OpenAlex id, areas mirrored) and unused invented ids dropped. **`ResearchMatchFacade#importSkills` no longer promotes sample-data rows into `verifiedSkills`** (Member 4's file, changed with the group's agreement that fixture data must not become a verified credential) | Member 3, **pending group ratification** |
 | scoring-1 | Normalised scoring (issues #19, #20): `totalScore = semanticWeight*semantic + evidenceWeight*evidence` with both components in `[0,1]`. `matching.semanticWeight` default raised `0.30 → 0.70`; new key `matching.evidenceWeight` (default `0.30`); evidence bonus normalised by `MAX_BONUS` (keeps `2.0`/`10.0` scale and cap). New `matching/ScoringWeights` validates both weights (non-negative, sum `1.0`) with fallback + warning. No API signature changed. | Member 1 (config) + Member 4 (demo/UI), approved by user |
+| access-1 | Faculty-only transitions (issue #38): `ResearchMatchFacade`'s four transition methods gained an acting-faculty parameter — `shortlist` / `scheduleInterview` / `accept` / `reject` `(Long applicationId, Long actingFacultyId)` — and now throw the new `config/AccessDeniedException` (HTTP 403) unless that professor owns the application's opportunity (by `Opportunity.facultyId`). New `ResearchMatchFacade#ownsApplication(Long, Long)`. A `null` faculty id (student session) is denied. `RecruitmentPipeline` is **unchanged**. | Member 4 (controllers), **pending group ratification** |
 | scoring-2 | Coverage-anchored score (issue #46): `totalScore = 0.90*coverage + 0.10*(semanticWeight*semantic + evidenceWeight*evidence)`; coverage weighs required `0.75` / preferred `0.25`, falls back to semantic similarity when no skills are listed. New layer key `"coverage"`; new constants in `matching/ScoringWeights`. Added `OpportunityMatchView#requirementsMet()` / `#requirementsTotal()` and a "Meets X of Y skill requirements" line in `discover.html` (Member 4's files). No config keys or existing signatures changed. | Member 2 + Member 4 (view/UI), approved by user |
 
 ---

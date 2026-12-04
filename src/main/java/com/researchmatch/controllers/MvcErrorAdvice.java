@@ -1,5 +1,6 @@
 package com.researchmatch.controllers;
 
+import com.researchmatch.config.AccessDeniedException;
 import com.researchmatch.config.DuplicateEntityException;
 import com.researchmatch.config.IllegalStateTransitionException;
 import com.researchmatch.config.InvalidRequestException;
@@ -23,6 +24,11 @@ public class MvcErrorAdvice {
     @ExceptionHandler(ResourceNotFoundException.class)
     public ModelAndView handleNotFound(ResourceNotFoundException e) {
         return errorView(HttpStatus.NOT_FOUND, messageOrGeneric(e));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ModelAndView handleForbidden(AccessDeniedException e) {
+        return errorView(HttpStatus.FORBIDDEN, messageOrGeneric(e));
     }
 
     @ExceptionHandler({InvalidRequestException.class,

@@ -174,13 +174,13 @@ class EndToEndWorkflowTest {
         assertThat(application.getId()).isNotNull();
         assertThat(application.getStatus()).isEqualTo(Application.Status.NEW);
 
-        Application shortlisted = facade.shortlist(application.getId());
+        Application shortlisted = facade.shortlist(application.getId(), faculty.getId());
         assertThat(shortlisted.getStatus()).isEqualTo(Application.Status.SHORTLISTED);
 
-        Application interview = facade.scheduleInterview(application.getId());
+        Application interview = facade.scheduleInterview(application.getId(), faculty.getId());
         assertThat(interview.getStatus()).isEqualTo(Application.Status.INTERVIEW);
 
-        Application accepted = facade.accept(application.getId());
+        Application accepted = facade.accept(application.getId(), faculty.getId());
         assertThat(accepted.getStatus()).isEqualTo(Application.Status.ACCEPTED);
 
         // 4. The audit trail records every transition (submit + shortlist + interview + accept).
@@ -290,10 +290,10 @@ class EndToEndWorkflowTest {
         assertThat(auditAfterSubmit).isEqualTo(1);
 
         // Interview before shortlist is disallowed (NEW -> INTERVIEW).
-        assertThatThrownBy(() -> facade.scheduleInterview(appId))
+        assertThatThrownBy(() -> facade.scheduleInterview(appId, faculty.getId()))
                 .isInstanceOf(IllegalStateTransitionException.class);
         // Accept straight from NEW is disallowed.
-        assertThatThrownBy(() -> facade.accept(appId))
+        assertThatThrownBy(() -> facade.accept(appId, faculty.getId()))
                 .isInstanceOf(IllegalStateTransitionException.class);
 
         // State unchanged and no audit events written by rejected attempts.
@@ -302,17 +302,17 @@ class EndToEndWorkflowTest {
         assertThat(auditEventRepository.findByEntityIdOrderByTimestampDesc(appId)).hasSize(1);
 
         // Move legally to ACCEPTED.
-        facade.shortlist(appId);
-        facade.scheduleInterview(appId);
-        facade.accept(appId);
+        facade.shortlist(appId, faculty.getId());
+        facade.scheduleInterview(appId, faculty.getId());
+        facade.accept(appId, faculty.getId());
 
         int auditAtAccepted = auditEventRepository.findByEntityIdOrderByTimestampDesc(appId).size();
         assertThat(auditAtAccepted).isEqualTo(4);
 
         // ACCEPTED is terminal: further transitions are rejected without side effects.
-        assertThatThrownBy(() -> facade.shortlist(appId))
+        assertThatThrownBy(() -> facade.shortlist(appId, faculty.getId()))
                 .isInstanceOf(IllegalStateTransitionException.class);
-        assertThatThrownBy(() -> facade.reject(appId))
+        assertThatThrownBy(() -> facade.reject(appId, faculty.getId()))
                 .isInstanceOf(IllegalStateTransitionException.class);
 
         assertThat(facade.getApplicationRepository().findById(appId).orElseThrow().getStatus())
