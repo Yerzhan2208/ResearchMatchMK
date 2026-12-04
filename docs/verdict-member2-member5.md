@@ -196,3 +196,34 @@ not yet met (97.2 %).
 
 **No production code was changed in this PR.** This PR exists to record the verdict, the three defects
 worth fixing in `matching/`, and the coverage gap so it can be assigned rather than silently absorbed.
+
+## 8. Status update - 4 Dec 2026 (this section supersedes §4 figures only)
+
+The verdict sections above are a point-in-time review of 25 Nov 2026 and are left as written. The figures
+they quote have since moved, so this section records the current state.
+
+| Measure | 25 Nov (§1 / §4) | 4 Dec 2026 |
+| --- | --- | --- |
+| Tests on `main` | 280 | 753 (`main` @ `9f0b77a`) |
+| Branch coverage | gate met | 96.38 % (931 / 966), gate met |
+| Line coverage | - | 99.81 % (2049 / 2053), below the 100 % policy |
+
+**Line coverage is the open item.** Four lines are uncovered in `WebController`, `MvcErrorAdvice` and
+`ResearchMatchFacade`; they are listed in
+[#64](https://github.com/Yerzhan2208/ResearchMatchMK/issues/64) and must either be covered or the exception
+recorded explicitly, per `AGENTS.md` §5.
+
+**Member 2's `matching/` package** has since taken three further merged fixes, none of which changes the
+verdict above:
+
+- #19 / #20 - scoring-scale normalisation (PR #35)
+- #29 - semantic fit beyond literal word overlap (PR #30)
+- #32 - fit-score readability (PR #35)
+- #46 - fit-score scale made readable (PR #54)
+
+**Member 5's QA area** now also owns the end-to-end integration suite; the requirements audit of 4 Dec
+filled the remaining defects from black-box testing of the packaged jar rather than from unit tests. The
+full register is in [`bug-report-register.md`](bug-report-register.md) §2b - §2c.
+
+The two critical defects the audit found (#57 and #58, role gates on the write endpoints) are open for
+review; neither touches `matching/` or the coverage tooling reviewed here.
