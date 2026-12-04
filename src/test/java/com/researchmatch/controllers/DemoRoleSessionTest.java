@@ -1,5 +1,6 @@
 package com.researchmatch.controllers;
 
+import com.researchmatch.config.DataSeeder;
 import com.researchmatch.models.FacultyProfile;
 import com.researchmatch.models.Opportunity;
 import com.researchmatch.models.StudentProfile;
@@ -70,16 +71,24 @@ class DemoRoleSessionTest {
         StudentProfile result = session.currentStudent();
         assertThat(result.getId()).isEqualTo(9L);
 
-        // The seeded demo student must carry realistic interests/claimed skills so the feed scores non-zero.
+        // The demo student only gets realistic interests/claimed skills so the feed scores non-zero. It must not
+        // borrow a real person's GitHub account (issue #41), and only a real external lookup may verify a skill.
         org.mockito.ArgumentCaptor<StudentProfile> captor =
                 org.mockito.ArgumentCaptor.forClass(StudentProfile.class);
         verify(studentRepository).save(captor.capture());
         StudentProfile seeded = captor.getValue();
         assertThat(seeded.getInterests()).isNotEmpty();
         assertThat(seeded.getClaimedSkills()).isNotEmpty();
-        // Honesty: only real external lookups may mark skills verified; seeding must not fake evidence.
         assertThat(seeded.getVerifiedSkills()).isEmpty();
+        assertThat(seeded.getGithubUsername()).isNull();
         assertThat(seeded.isSearchableByFaculty()).isFalse();
+    }
+
+    @Test
+    void demoStudentEmailIsTheSeededStudentsEmail() {
+        // Issue #41: two constants meant the switcher invented a second "Demo Student" alongside Mei-Ling Ho.
+        assertThat(DemoRoleSession.DEMO_STUDENT_EMAIL).isEqualTo(DataSeeder.DEMO_STUDENT_EMAIL);
+        assertThat(DemoRoleSession.DEMO_STUDENT_EMAIL).isEqualTo("demo.student@cityu.edu.hk");
     }
 
     @Test
