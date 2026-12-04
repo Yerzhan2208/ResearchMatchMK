@@ -115,7 +115,26 @@ class WebControllerSliceTest {
                 .andExpect(content().string(containsString("Research Discovery Feed")))
                 .andExpect(content().string(containsString("NLP")))
                 .andExpect(content().string(containsString("Great fit")))
-                .andExpect(content().string(containsString("Fit score")));
+                .andExpect(content().string(containsString("Fit score")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("skill requirements"))));
+    }
+
+    @Test
+    void discoverShowsRequirementsMetNextToFitScore() throws Exception {
+        Opportunity withSkills = opportunity();
+        withSkills.setRequiredSkills(Set.of("Python"));
+        withSkills.setPreferredSkills(Set.of("Java", "Pandas"));
+        when(session.currentStudent()).thenReturn(student());
+        when(session.currentFaculty()).thenReturn(faculty());
+        when(session.getRole()).thenReturn(DemoRoleSession.Role.STUDENT);
+        when(session.isStudentView()).thenReturn(true);
+        when(facade.recommend(eq(7L), any())).thenReturn(List.of(match()));
+        when(facade.getOpportunity(10L)).thenReturn(withSkills);
+        when(facade.applicationsForStudent(7L)).thenReturn(List.of());
+
+        mvc.perform(get("/discover"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Meets 1 of 3 skill requirements")));
     }
 
     @Test
