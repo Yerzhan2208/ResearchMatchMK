@@ -7,6 +7,7 @@ import com.researchmatch.models.Opportunity;
 import com.researchmatch.models.SkillEvidence;
 import com.researchmatch.models.StudentProfile;
 import com.researchmatch.repository.ApplicationRepository;
+import com.researchmatch.repository.StudentRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -44,6 +45,9 @@ class WebControllerSliceTest {
 
     @MockBean
     private ApplicationRepository applicationRepository;
+
+    @MockBean
+    private StudentRepository studentRepository;
 
     private StudentProfile student() {
         StudentProfile s = new StudentProfile(7L, "Ada", "ada@example.com", "CS", 3, 10, "octocat");
@@ -103,7 +107,7 @@ class WebControllerSliceTest {
         when(session.currentFaculty()).thenReturn(faculty());
         when(session.getRole()).thenReturn(DemoRoleSession.Role.STUDENT);
         when(session.isStudentView()).thenReturn(true);
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of(match()));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of(match()));
         when(facade.getOpportunity(10L)).thenReturn(opportunity());
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
@@ -124,7 +128,7 @@ class WebControllerSliceTest {
         when(session.currentFaculty()).thenReturn(faculty());
         when(session.getRole()).thenReturn(DemoRoleSession.Role.STUDENT);
         when(session.isStudentView()).thenReturn(true);
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of());
         when(facade.applicationsForStudent(7L)).thenReturn(List.of());
 
         mvc.perform(get("/discover"))
@@ -179,7 +183,7 @@ class WebControllerSliceTest {
     void errorTemplateRendersThroughAdviceOnUnexpectedFailure() throws Exception {
         when(session.currentStudent()).thenReturn(student());
         when(session.currentFaculty()).thenReturn(faculty());
-        when(facade.recommend(anyLong(), any())).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(anyLong(), any())).thenReturn(List.of());
         when(facade.applicationsForStudent(7L)).thenThrow(new RuntimeException("boom"));
 
         mvc.perform(get("/discover"))
@@ -204,7 +208,7 @@ class WebControllerSliceTest {
         when(session.currentFaculty()).thenReturn(faculty());
         when(session.getRole()).thenReturn(DemoRoleSession.Role.STUDENT);
         when(session.isStudentView()).thenReturn(true);
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of(match()));
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of(match()));
         when(facade.getOpportunity(10L)).thenReturn(opportunity());
         when(facade.applicationsForStudent(7L)).thenReturn(List.of(app()));
 
@@ -221,7 +225,7 @@ class WebControllerSliceTest {
         when(session.currentFaculty()).thenReturn(faculty());
         when(session.getRole()).thenReturn(DemoRoleSession.Role.STUDENT);
         when(session.isStudentView()).thenReturn(true);
-        when(facade.recommend(eq(7L), any())).thenReturn(List.of());
+        when(facade.recommendIncludingIneligible(eq(7L), any())).thenReturn(List.of());
         when(facade.getOpportunity(10L)).thenThrow(new com.researchmatch.config.ResourceNotFoundException("gone"));
         when(facade.applicationsForStudent(7L)).thenReturn(List.of(app()));
 

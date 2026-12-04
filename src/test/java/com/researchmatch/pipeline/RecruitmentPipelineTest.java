@@ -81,13 +81,81 @@ class RecruitmentPipelineTest {
     @Nested
     class Submit {
 
+        private Opportunity opportunity;
+
         @BeforeEach
         void entitiesExist() {
+            // Id is set so the cap check can look applications up by opportunity id.
+            opportunity = new Opportunity(OPPORTUNITY_ID, 5L, "Lab", "Desc");
+            opportunity.setMaxApplicants(null); // uncapped by default; cap tests opt in
             lenient().when(studentRepository.findById(STUDENT_ID)).thenReturn(Optional.of(new StudentProfile()));
-            lenient().when(opportunityRepository.findById(OPPORTUNITY_ID)).thenReturn(Optional.of(new Opportunity()));
+            lenient().when(opportunityRepository.findById(OPPORTUNITY_ID)).thenReturn(Optional.of(opportunity));
             lenient().when(applicationRepository.findByStudentId(STUDENT_ID)).thenReturn(List.of());
+            lenient().when(applicationRepository.findByOpportunityId(OPPORTUNITY_ID)).thenReturn(List.of());
             lenient().when(applicationRepository.save(any(Application.class)))
                     .thenAnswer(invocation -> invocation.getArgument(0));
+        }
+
+        private static Application existingApplication(long id, long otherStudent, Application.Status status) {
+            Application application = new Application(id, otherStudent, OPPORTUNITY_ID);
+            application.setStatus(status);
+            return application;
+        }
+
+        private void givenApplicationsForTheOpportunity(Application... existing) {
+            when(applicationRepository.findByOpportunityId(OPPORTUNITY_ID)).thenReturn(List.of(existing));
+        }
+
+        @Test
+        void acceptsAnApplicationExactlyUpToTheCap() {
+            // maxApplicants is the number of applications received, so one existing row with cap 2 fits the 2nd.
+            opportunity.setMaxApplicants(2);
+            givenApplicationsForTheOpportunity(
+                    existingApplication(1L, 100L, Application.Status.INTERVIEW));
+
+            Application saved = pipeline.submit(STUDENT_ID, OPPORTUNITY_ID, "last seat");
+
+            assertThat(saved.getStatus()).isEqualTo(Application.Status.NEW);
+            verify(applicationRepository).save(any(Application.class));
+            verify(subject, times(1)).notifyStatusChanged(saved, Application.Status.NEW, Application.Status.NEW);
+        }
+
+        @Test
+        void refusesAnApplicationWhenTheCapIsReached() {
+            opportunity.setMaxApplicants(1);
+            givenApplicationsForTheOpportunity(existingApplication(1L, 100L, Application.Status.NEW));
+
+            assertThatThrownBy(() -> pipeline.submit(STUDENT_ID, OPPORTUNITY_ID, "too late"))
+                    .isInstanceOf(InvalidRequestException.class)
+                    .hasMessageContaining(RecruitmentPipeline.OPPORTUNITY_FULL_MESSAGE);
+            verify(applicationRepository, never()).save(any());
+            verifyNoInteractions(subject);
+        }
+
+        @Test
+        void countsEveryStatusExceptRejectedSoRejectionsFreeSeats() {
+            // Cap of 2; two rejected rows + one live row => only 1 seat used, so a new application fits.
+            opportunity.setMaxApplicants(2);
+            givenApplicationsForTheOpportunity(
+                    existingApplication(1L, 100L, Application.Status.REJECTED),
+                    existingApplication(2L, 101L, Application.Status.REJECTED),
+                    existingApplication(3L, 102L, Application.Status.ACCEPTED));
+
+            Application saved = pipeline.submit(STUDENT_ID, OPPORTUNITY_ID, "freed seat");
+
+            assertThat(saved.getStatus()).isEqualTo(Application.Status.NEW);
+            verify(applicationRepository).save(any(Application.class));
+        }
+
+        @Test
+        void isUncappedWhenMaxApplicantsIsNull() {
+            opportunity.setMaxApplicants(null);
+            // Uncapped: the count lookup is never touched, so it stays on the default empty stub.
+
+            Application saved = pipeline.submit(STUDENT_ID, OPPORTUNITY_ID, "no limit");
+
+            assertThat(saved.getStatus()).isEqualTo(Application.Status.NEW);
+            verify(applicationRepository).save(any(Application.class));
         }
 
         @Test

@@ -13,6 +13,7 @@ import com.researchmatch.models.Opportunity;
 import com.researchmatch.models.SkillEvidence;
 import com.researchmatch.models.StudentProfile;
 import com.researchmatch.repository.ApplicationRepository;
+import com.researchmatch.repository.StudentRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,13 +48,16 @@ public class WebController {
     private final ResearchMatchFacade facade;
     private final DemoRoleSession session;
     private final ApplicationRepository applicationRepository;
+    private final StudentRepository studentRepository;
 
     public WebController(ResearchMatchFacade facade,
                          DemoRoleSession session,
-                         ApplicationRepository applicationRepository) {
+                         ApplicationRepository applicationRepository,
+                         StudentRepository studentRepository) {
         this.facade = facade;
         this.session = session;
         this.applicationRepository = applicationRepository;
+        this.studentRepository = studentRepository;
     }
 
     // ---------------------------------------------------------------- shared
@@ -109,7 +113,7 @@ public class WebController {
             feedError = "No demo student is available.";
         } else {
             try {
-                List<MatchResult> ranked = facade.recommend(student.getId(), strategy);
+                List<MatchResult> ranked = facade.recommendIncludingIneligible(student.getId(), strategy);
                 for (MatchResult match : ranked) {
                     Opportunity opportunity = safeOpportunity(match.getOpportunityId());
                     if (opportunity != null) {

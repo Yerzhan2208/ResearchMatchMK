@@ -384,6 +384,18 @@ class ResearchMatchFacadeTest {
         assertThat(facade.recommend(7L, null)).isEmpty();
     }
 
+    @Test
+    void recommendIncludingIneligibleDelegatesAndHandlesNull() {
+        MatchResult rejected = new MatchResult(1L, 7L, 2L);
+        rejected.setEligible(false);
+        when(matchingEngine.rankOpportunitiesIncludingIneligible(7L, "balanced"))
+                .thenReturn(List.of(rejected));
+        assertThat(facade.recommendIncludingIneligible(7L, "balanced")).containsExactly(rejected);
+
+        when(matchingEngine.rankOpportunitiesIncludingIneligible(7L, null)).thenReturn(null);
+        assertThat(facade.recommendIncludingIneligible(7L, null)).isEmpty();
+    }
+
     // ---------------------------------------------------------------- applications
 
     @Test

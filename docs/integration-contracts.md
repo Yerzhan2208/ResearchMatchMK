@@ -363,6 +363,7 @@ an application; no other collaborator in this graph can answer that query.
 - either id is null;
 - the statement exceeds `RecruitmentPipeline.MAX_STATEMENT_LENGTH` (4000) characters;
 - **the student already applied to that opportunity.**
+- **the opportunity has reached its `maxApplicants` cap** (see below).
 
 **Duplicate-application rule (one application per `(studentId, opportunityId)` pair).** The rule was
 previously stated only in `ResearchMatchFacade#submitApplication` (Member 4), whose javadoc attributes it to
@@ -375,6 +376,17 @@ this service; it is documented here so both members agree on a single owner. Rat
 
 The check is implemented over `ApplicationRepository#findByStudentId`; it is linear in the student's
 application count. A dedicated finder would be preferable but requires a change to a FROZEN repository.
+
+**Capacity rule (`maxApplicants`).** `submit` refuses with `InvalidRequestException("This opportunity is no
+longer accepting applications")` (constant `RecruitmentPipeline.OPPORTUNITY_FULL_MESSAGE`) when the
+opportunity's live application count is already `>= maxApplicants`. `maxApplicants == null` means uncapped.
+The rule lives in `pipeline/` (AGENTS.md §3.5); the facade passes the rejection through and the controller
+maps it to `400`. Edge semantics: the live count is every application **except `REJECTED`** ones (counted over
+`ApplicationRepository#findByOpportunityId`), so a rejected candidate frees a seat again. Because no
+`WITHDRAWN` status exists (`Application.Status` is `NEW, SHORTLISTED, INTERVIEW, ACCEPTED, REJECTED`), that is
+the "not rejected" rule from issue #47. Boundary tests live in `RecruitmentPipelineTest.Submit`
+(`acceptsAnApplicationExactlyUpToTheCap`, `refusesAnApplicationWhenTheCapIsReached`,
+`countsEveryStatusExceptRejectedSoRejectionsFreeSeats`, `isUncappedWhenMaxApplicantsIsNull`).
 
 ### DataSeeder (Spring bean, `CommandLineRunner`)
 

@@ -157,6 +157,58 @@ public class MatchingEngine {
         return ranked.size() > limit ? new java.util.ArrayList<>(ranked.subList(0, limit)) : ranked;
     }
 
+    /**
+     * Evaluates and ranks every opportunity the strategy considers, <em>including</em> the pairs the student
+     * is not eligible for. Ineligible results carry {@code eligible == false} and the reason in their
+     * explanation, so a caller can show "you cannot apply, and here is why" instead of hiding the row.
+     *
+     * <p>{@link #rankOpportunities(Long, String)} remains the right call when only applicable opportunities
+     * matter. This variant exists so the discovery feed can account for every published opportunity: a
+     * professor who publishes a job and sees nothing appear on the student's side has no way to tell a
+     * filtering rule apart from a broken save.
+     *
+     * <p>Eligible results come first, in strategy order; ineligible results follow, also ranked, so the
+     * student still sees the closest misses first.
+     *
+     * @param strategyName a {@link RankingStrategy#name()}; null/blank defaults to balanced
+     * @return never null; not capped, because hiding ineligible rows would defeat the purpose
+     * @throws ResourceNotFoundException if the student does not exist
+     * @throws InvalidRequestException   if {@code studentId} is null or the strategy is unknown
+     */
+    public List<MatchResult> rankOpportunitiesIncludingIneligible(Long studentId, String strategyName) {
+        if (studentId == null) {
+            throw new InvalidRequestException("A student id is required to rank opportunities");
+        }
+        StudentProfile student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Student " + studentId + " not found"));
+
+        RankingStrategy ranking = strategy(strategyName);
+
+        List<Opportunity> candidates = BalancedMatchStrategy.NAME.equals(ranking.name())
+                || SkillStrictStrategy.NAME.equals(ranking.name())
+                ? opportunityRepository.findAll()
+                : opportunityRepository.findByBeginnerFriendlyTrue();
+        if (candidates == null) {
+            candidates = List.of();
+        }
+
+        java.util.List<MatchResult> results = candidates.stream()
+                .filter(Objects::nonNull)
+                .map(opportunity -> evaluatePair(student, opportunity))
+                .collect(Collectors.toCollection(java.util.ArrayList::new));
+
+        java.util.List<MatchResult> eligible = results.stream()
+                .filter(MatchResult::isEligible)
+                .collect(Collectors.toCollection(java.util.ArrayList::new));
+        java.util.List<MatchResult> ineligible = results.stream()
+                .filter(result -> !result.isEligible())
+                .collect(Collectors.toCollection(java.util.ArrayList::new));
+
+        List<MatchResult> ranked = new java.util.ArrayList<>(ranking.rank(eligible));
+        ranked.addAll(ranking.rank(ineligible));
+        return ranked;
+    }
+
     /** Resolves a configured strategy name; the default name is {@link BalancedMatchStrategy#NAME}. */
     public RankingStrategy strategy(String strategyName) {
         String wanted = (strategyName == null || strategyName.isBlank())
