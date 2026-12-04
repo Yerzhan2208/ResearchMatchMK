@@ -82,6 +82,14 @@ Adapter (`ResearchDataAdapter` + `OpenAlexPublicationAdapter`, `GitHubSkillAdapt
 
 `StudentProfile.searchableByFaculty` defaults to **`false`**; students opt in explicitly.
 
-## H2 console (dev)
+## H2 console (dev only, off by default)
 
-`http://localhost:8080/h2-console` — JDBC URL `jdbc:h2:mem:researchmatch`, user `sa`, empty password.
+The H2 web console is an unrestricted SQL console on the app's own port, so it is **disabled** by default
+(issue #42). To use it while debugging, run with the `dev` profile:
+
+```bash
+java -jar target/researchmatch.jar --spring.profiles.active=dev   # or: mvn spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+Then open `http://localhost:8080/h2-console` — JDBC URL `jdbc:h2:mem:researchmatch`, user `sa`, empty password.
+
