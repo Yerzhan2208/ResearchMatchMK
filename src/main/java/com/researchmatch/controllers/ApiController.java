@@ -167,6 +167,12 @@ public class ApiController {
 
     @PostMapping("/opportunities")
     public ResponseEntity<Opportunity> createOpportunity(@RequestBody OpportunityRequest request) {
+        // Publishing is a professor action (issue #57): without this, a STUDENT session created the row and it
+        // was attributed to whichever seeded professor currentFaculty() happened to resolve.
+        if (session.getRole() != DemoRoleSession.Role.PROFESSOR) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Switch to the professor view to publish an opportunity.");
+        }
         FacultyProfile faculty = session.currentFaculty();
         if (faculty == null) {
             throw new com.researchmatch.config.ResourceNotFoundException("No demo faculty available");
