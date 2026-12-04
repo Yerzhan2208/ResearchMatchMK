@@ -753,13 +753,42 @@ class WebControllerTest {
     void saveProfileDatabaseConstraintRaceIsAFormErrorNotA500() throws Exception {
         // The pre-save check cannot see a concurrent writer; the unique constraint still fires (issue #43).
         when(session.currentStudent()).thenReturn(student());
-        org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate key"))
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException(
+                        "could not execute statement",
+                        new RuntimeException("Unique index or primary key violation: "
+                                + "\"PUBLIC.CONSTRAINT_INDEX_8 ON PUBLIC.STUDENT_PROFILES(EMAIL NULLS FIRST)\"")))
                 .when(facade).updateStudentProfile(eq(7L), any());
 
         mvc.perform(post("/profile").param("email", "ada@example.com"))
                 .andExpect(redirectedUrl("/profile"))
                 .andExpect(flash().attribute("errorMessage",
                         "That e-mail is already registered to another student."));
+    }
+
+    @Test
+    void saveProfileOtherConstraintFailureIsNotReportedAsADuplicateEmail() throws Exception {
+        // Issue #59: a different constraint (here the NAME column length) must not claim the e-mail is taken.
+        when(session.currentStudent()).thenReturn(student());
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException(
+                        "could not execute statement",
+                        new RuntimeException("Value too long for column \"NAME CHARACTER VARYING(255)\"")))
+                .when(facade).updateStudentProfile(eq(7L), any());
+
+        mvc.perform(post("/profile").param("name", "Ada"))
+                .andExpect(redirectedUrl("/profile"))
+                .andExpect(flash().attribute("errorMessage",
+                        "The profile could not be saved: one of the values is too long or invalid."));
+    }
+
+    @Test
+    void saveProfileTooLongNameIsRejectedBeforeTheFacade() throws Exception {
+        // Issue #59: the form allows 120 characters; the server must not send 300 to the database at all.
+        when(session.currentStudent()).thenReturn(student());
+        mvc.perform(post("/profile").param("name", "X".repeat(ProfileValidation.MAX_TEXT_LENGTH + 1)))
+                .andExpect(redirectedUrl("/profile"))
+                .andExpect(flash().attribute("errorMessage",
+                        "That name is too long (at most " + ProfileValidation.MAX_TEXT_LENGTH + " characters)."));
+        org.mockito.Mockito.verify(facade, org.mockito.Mockito.never()).updateStudentProfile(any(), any());
     }
 
     @Test
